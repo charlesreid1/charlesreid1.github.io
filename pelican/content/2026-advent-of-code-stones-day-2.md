@@ -2,23 +2,21 @@ Title: Advent of Code 2026: Day 2: Stones
 Date: 2026-12-12 23:45
 Category: Computer Science
 Tags: advent of code, esoteric languages, stones
-Status: draft
 
 My [Day 2 solutions](https://github.com/charlesreid1/aoc26/tree/main/Day-02/Stones)
 for Advent of Code 2026 are written in
 [Stones](https://github.com/zphixon/stones), the esoteric language from the
 [Day 1 post]({filename}2026-advent-of-code-stones.md), in which every
-command slides one of six colored stones across a 12 by 6 board. Day 2
-sends a robot down a line of colored waypoints. The part 1 program has 71
-commands, and the part 2 program has 105 commands.
+command slides one of six colored stones across a 12 by 6 board. The part 1
+program has 71 commands, and the part 2 program has 105 commands.
 
 The
-[Day 2 viewer](https://charlesreid1.github.io/aoc26/day2/index.html#view=larger&f=2260&speed=200)
-plays the part 1 program back one command at a time, on the puzzle's
-five-letter example or on a larger program of 120 letters, and draws the
-robot's path on a chart of waypoints as the program runs.
+[Day 2 viewer](https://charlesreid1.github.io/aoc26/day2/index.html#view=larger&tape=part1&f=2260&speed=200)
+plays the part 1 and part 2 programs back one command at a time, on the
+puzzle's five-letter example or on a larger program of 120 letters, and
+draws the robot's path on a chart of waypoints as each program runs.
 
-[![Screenshot of the Day 2 Stones viewer at frame 2,260 of 4,467 on the larger input, showing the tape deck, the field, the waypoint chart, the command panel, and the stack](images/aoc26-day2-viewer-larger.png)](https://charlesreid1.github.io/aoc26/day2/index.html#view=larger&f=2260&speed=200)
+[![Screenshot of the Day 2 Stones viewer at frame 2,260 of 4,467 of the part 1 program on the larger input, showing the tape deck with its part 1 and part 2 cassettes, the field, the waypoint chart, the command panel, and the stack](images/aoc26-day2-viewer-larger.png)](https://charlesreid1.github.io/aoc26/day2/index.html#view=larger&tape=part1&f=2260&speed=200)
 
 ## The Problem
 
@@ -34,7 +32,7 @@ Part 1 asks for the total number of steps.
 The example program `obbvb` takes the robot 1 + 3 + 6 + 1 + 5 = 16 steps.
 The problem tab of the Day 2 viewer lists each move:
 
-![The problem tab of the Day 2 viewer, summarizing both parts of the puzzle and listing the five moves of the example program obbvb](images/aoc26-day2-viewer-problem.png)
+![The part 1 summary on the problem tab of the Day 2 viewer, listing the five moves of the example program obbvb](images/aoc26-day2-viewer-problem.png)
 
 In Python, each letter's step count is a difference of two places in the
 string `roygbv`, taken mod 6:
@@ -114,7 +112,11 @@ output panel checks the printed distance against the Python solution:
 Part 2 lets the robot run the same letters in a new order, chosen greedily:
 before each move, the robot takes a remaining letter whose waypoint lies
 farthest ahead. The puzzle's example `rybryb` becomes `rrbbyy`, for
-6 + 6 + 4 + 6 + 4 + 6 = 32 steps.
+6 + 6 + 4 + 6 + 4 + 6 = 32 steps. The problem tab of the Day 2 viewer
+lists the moves of the example `obbvb`, rearranged into `vbbbo`, for
+5 + 5 + 6 + 6 + 3 = 25 steps:
+
+![The part 2 summary on the problem tab of the Day 2 viewer, listing the five moves of the rearranged example program vbbbo](images/aoc26-day2-viewer-problem-part2.png)
 
 From a waypoint of color h, a letter `h` is 6 steps away, and the color
 just before h in `roygbv`, wrapping from red around to violet, is 5 steps
@@ -151,7 +153,7 @@ yellow.
 
 ## Part 2 in Stones
 
-The part 2 program never rearranges the letters. The program keeps two
+The part 2 program reads the letters in their input order and keeps two
 working values, the letter count n and the lowest color k, starting at 0
 and 6. For each color c, the program tests c > 0 and then c > k, and
 replaces k with c when c is not above k. Purple runs the branches:
@@ -194,22 +196,49 @@ After the loop, two lines compute 6 * n + k and subtract 6. On the example
 the viewer's larger input, the program prints 715 = 6 x 120 - 6 + 1 after
 5,341 commands.
 
+## Part 2 Waypoint Chart
+
+The tape deck of the Day 2 viewer holds a cassette for each part, and the
+`T` key switches between the part 1 and part 2 programs. The part 2 program
+keeps no waypoint, so on the
+[part 2 tape](https://charlesreid1.github.io/aoc26/day2/index.html#view=larger&tape=part2&f=2706&speed=200),
+the waypoint chart draws the rearranged program of the first n letters as
+one line: red first, then violet, blue, green, yellow, and orange, with
+each hop in the color of the waypoint where the hop lands. The robot stands
+at the end of the line, waypoint 6 * n - 6 + k, and a box marks the label
+of column k at the top of the chart.
+
+[![The waypoint panel of the part 2 tape at frame 2,706 on the larger input: the rearranged program of the first 59 letters drawn as a staircase from red to orange, the robot at waypoint 349, a box on the orange column label, a diamond on waypoint 355, and the color in progress table showing n = 59, k = 1, c = 5, new k = 1, and new end 355](images/aoc26-day2-viewer-part2.png)](https://charlesreid1.github.io/aoc26/day2/index.html#view=larger&tape=part2&f=2706&speed=200)
+
+At frame 2,706, the pass works on the 60th letter of the larger input,
+`v` (c = 5). Violet is above k = 1, so the pass drops c and keeps k. The
+robot stands at waypoint 6 x 59 - 6 + 1 = 349, the end of the rearranged
+program of the first 59 letters, and a diamond marks the new end, 6 x 59 + 1 = 355, one
+row down in the orange column.
+
+At the end of the larger run, the line stops at waypoint 715, in row 119.
+The hops table counts 115 hops of 6 steps and 5 hops of 5 steps, and the
+5-step hops are the first moves onto violet, blue, green, yellow, and
+orange. The output panel checks the printed distance against the Python
+solution:
+
+![The Day 2 viewer at the end of the part 2 run on the larger input: the 120 letters, the output 715 marked checked, the waypoint chart with the whole rearranged program drawn as a staircase from waypoint 0 to waypoint 715, and the hops table with 5 hops of 5 steps and 115 hops of 6 steps](images/aoc26-day2-viewer-part2-end.png)
+
 ## Lanes
 
 The part 1 and part 2 programs keep the lanes from the
 [Day 1 post]({filename}2026-advent-of-code-stones.md). Inside the loop,
-red, orange, green, and blue move only up and down, and each pass of the
-loop ends with the empty loop that nudges purple one column west. Inside
-the loop, yellow moves sideways only in part 1, where each pass runs one
-subtraction and one division, so yellow steps one column over and one
-column back.
+red, orange, green, and blue move only up and down, and each pass ends with
+the empty loop from Day 1 that nudges purple one column west. Yellow moves
+sideways only in part 1, where each pass runs one subtraction and one
+division, so yellow steps one column over and one column back.
 
 A Python script,
 [`gen.py`](https://github.com/charlesreid1/aoc26/blob/main/Day-02/Stones/gen.py),
 writes the part 1 and part 2 programs from the same library of macros as
 Day 1, and stops with an error if a stone other than purple could leave
 its column inside an `if` or a loop. On the example, the larger input, and
-the four part 2 examples from the puzzle, no stone ever runs into another
+the four part 2 examples from the puzzle, no stone runs into another
 stone. The
 [Day 2 readme](https://github.com/charlesreid1/aoc26/blob/main/Day-02/Stones/Readme.md)
 covers running the programs, and there are commented versions of the
