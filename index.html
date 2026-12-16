@@ -99,6 +99,264 @@
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
+                Advent of Code 2026: Day 2: Stones
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2026-12-12T23:45:00-08:00" pubdate>Saturday 12/12/2026</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/advent-of-code-2026-day-2-stones.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><p>My <a href="https://github.com/charlesreid1/aoc26/tree/main/Day-02/Stones">Day 2 solutions</a>
+for Advent of Code 2026 are written in
+<a href="https://github.com/zphixon/stones">Stones</a>, the esoteric language from the
+<a href="https://charlesreid1.github.io/advent-of-code-2026-day-1-stones.html">Day 1 post</a>, in which every
+command slides one of six colored stones across a 12 by 6 board. The part 1
+program has 71 commands, and the part 2 program has 105 commands.</p>
+<p>The
+<a href="https://charlesreid1.github.io/aoc26/day2/index.html#view=larger&amp;tape=part1&amp;f=2260&amp;speed=200">Day 2 viewer</a>
+plays the part 1 and part 2 programs back one command at a time, on the
+puzzle's five-letter example or on a larger program of 120 letters, and
+draws the robot's path on a chart of waypoints as each program runs.</p>
+<p><a href="https://charlesreid1.github.io/aoc26/day2/index.html#view=larger&amp;tape=part1&amp;f=2260&amp;speed=200"><img alt="Screenshot of the Day 2 Stones viewer at frame 2,260 of 4,467 of the part 1 program on the larger input, showing the tape deck with its part 1 and part 2 cassettes, the field, the waypoint chart, the command panel, and the stack" src="images/aoc26-day2-viewer-larger.png"></a></p>
+<h2 id="the-problem">The Problem</h2>
+<p><a href="https://adventofcode.com/2026/day/2">Day 2</a> puts a robot on the first of
+a long line of waypoints. The waypoint colors repeat red, orange, yellow,
+green, blue, violet, and the robot starts on a red waypoint. The input is a
+program of color letters: <code>r</code>, <code>o</code>, <code>y</code>, <code>g</code>, <code>b</code>, and <code>v</code>. For each
+letter, the robot moves forward to the next waypoint of that color, 1 to 6
+steps away. A letter that matches the color of the robot's current
+waypoint sends the robot 6 steps, to the next waypoint of the same color.
+Part 1 asks for the total number of steps.</p>
+<p>The example program <code>obbvb</code> takes the robot 1 + 3 + 6 + 1 + 5 = 16 steps.
+The problem tab of the Day 2 viewer lists each move:</p>
+<p><img alt="The part 1 summary on the problem tab of the Day 2 viewer, listing the five moves of the example program obbvb" src="images/aoc26-day2-viewer-problem.png"></p>
+<p>In Python, each letter's step count is a difference of two places in the
+string <code>roygbv</code>, taken mod 6:</p>
+<div class="highlight"><pre><span></span><code><span class="n">COLORS</span> <span class="o">=</span> <span class="s1">&#39;roygbv&#39;</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">distance</span><span class="p">(</span><span class="n">program</span><span class="p">):</span>
+    <span class="n">total</span><span class="p">,</span> <span class="n">here</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">program</span><span class="p">:</span>
+        <span class="n">there</span> <span class="o">=</span> <span class="n">COLORS</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
+        <span class="n">total</span> <span class="o">+=</span> <span class="p">(</span><span class="n">there</span> <span class="o">-</span> <span class="n">here</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="mi">6</span> <span class="o">+</span> <span class="mi">1</span>
+        <span class="n">here</span> <span class="o">=</span> <span class="n">there</span>
+    <span class="k">return</span> <span class="n">total</span>
+</code></pre></div>
+
+<p>The <code>- 1</code> and <code>+ 1</code> turn a difference of 0 into 6 steps, for a letter that
+matches the current waypoint.</p>
+<p>Stones reads one integer per line, so an awk script,
+<a href="https://github.com/charlesreid1/aoc26/blob/main/Day-02/Stones/shape.awk"><code>shape.awk</code></a>,
+turns each letter into its place in <code>roygbv</code>, from 0 for red to 5 for
+violet, and ends the list with -1.</p>
+<h2 id="waypoint-numbers">Waypoint Numbers</h2>
+<p>Number the waypoints from 0, so that waypoint p has the color in place
+p mod 6 of <code>roygbv</code>. The robot starts on waypoint 0 and only moves forward,
+so the robot's waypoint number p is also the distance the robot has
+traveled, and the part 1 program keeps p as its only working value. For
+each color c, the next waypoint of color c is</p>
+<div class="highlight"><pre><span></span><code>p = c + 6 * ((p + 6 - c) / 6)
+</code></pre></div>
+
+<p>The value x = p + 6 - c lies in the row of six waypoints that holds the
+next stop, and x / 6 is the number of that row. Stones division truncates
+toward zero, and x is never negative, so the division rounds down.</p>
+<p>Each pass of the loop computes the next waypoint in two lines of Stones,
+shown here with the comments moved above the code:</p>
+<div class="highlight"><pre><span></span><code>c, x = p + 6 - c
+green down red down one green down yellow down green up red down one green up red down one red down two yellow down yellow down yellow left
+
+p = c + 6 * (x / 6), the next waypoint of color c
+red down one red down two yellow down red down one green up yellow right red down one red down two yellow down yellow up yellow down
+</code></pre></div>
+
+<p><code>red down one red down two yellow down</code> pushes a 6 as 1 + 5.
+<code>red down one green up</code> swaps the top two values: the program pushes a 1,
+and <code>green up</code> buries the top value 1 deep. The second line pushes a 6,
+swaps the 6 under x, divides, pushes another 6, multiplies, and adds c.</p>
+<p>The waypoint panel of the viewer shows one pass on the larger input:</p>
+<p><img alt="The waypoint panel at frame 2,260 on the larger input: the robot at waypoint 233, the orange column shaded, a square on waypoint 238, a diamond on waypoint 235, and the color in progress table showing c = 1, x = 238, x / 6 = 39, and new p = 235" src="images/aoc26-day2-viewer-waypoints.png"></p>
+<p>At frame 2,260, the robot stands on waypoint 233, which is violet, and the
+61st letter of the larger input is <code>o</code>, so c = 1. The chart shades the
+orange column, puts a square on x = 238, and puts a diamond on the next
+stop, 1 + 6 x 39 = 235, in the row that starts at waypoint 234. The move
+takes 2 steps. The arcs trace the robot's last 10 hops, and the table at
+the bottom counts the hops of the first 60 letters by length, 233 steps in
+all.</p>
+<p>On the example, the program prints 16 after 212 commands. The input panel
+shows the number of steps each letter took under that letter, and the
+output panel checks the printed distance against the Python solution:</p>
+<p><img alt="The Day 2 viewer at the end of the example run: the letters o, b, b, v, b with 1, 3, 6, 1, and 5 steps, the output 16 marked checked, and the waypoint chart with the robot at waypoint 16" src="images/aoc26-day2-viewer-example.png"></p>
+<h2 id="part-2">Part 2</h2>
+<p>Part 2 lets the robot run the same letters in a new order, chosen greedily:
+before each move, the robot takes a remaining letter whose waypoint lies
+farthest ahead. The puzzle's example <code>rybryb</code> becomes <code>rrbbyy</code>, for
+6 + 6 + 4 + 6 + 4 + 6 = 32 steps. The problem tab of the Day 2 viewer
+lists the moves of the example <code>obbvb</code>, rearranged into <code>vbbbo</code>, for
+5 + 5 + 6 + 6 + 3 = 25 steps:</p>
+<p><img alt="The part 2 summary on the problem tab of the Day 2 viewer, listing the five moves of the rearranged example program vbbbo" src="images/aoc26-day2-viewer-problem-part2.png"></p>
+<p>From a waypoint of color h, a letter <code>h</code> is 6 steps away, and the color
+just before h in <code>roygbv</code>, wrapping from red around to violet, is 5 steps
+away. The greedy robot uses up every letter of its current color, then
+moves back to the nearest earlier color that still has letters. Starting
+from red, the order is r, v, b, g, y, o, and in Python the rearrangement is
+one sort:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">rearrange</span><span class="p">(</span><span class="n">program</span><span class="p">):</span>
+    <span class="k">return</span> <span class="s1">&#39;&#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">program</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">c</span><span class="p">:</span> <span class="o">-</span><span class="n">COLORS</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">%</span> <span class="mi">6</span><span class="p">))</span>
+</code></pre></div>
+
+<h2 id="part-2-distance-formula">Part 2 Distance Formula</h2>
+<p>In the rearranged program, every move is 6 steps except the first move onto
+each new color. That move falls short of 6 by the number of steps back
+through <code>roygbv</code> from the previous color, and the shortfalls add up to the
+number of steps back from red to the last color used. For a program of n
+letters, the distance is</p>
+<div class="highlight"><pre><span></span><code>6 * n - 6 + k
+</code></pre></div>
+
+<p>where k is the lowest color number above 0 in the program, or 6 when every
+letter is red.</p>
+<p>In <code>rybryb</code>, n = 6, and the colors are red, yellow (2), and blue (4), so
+k = 2 and the distance is 36 - 6 + 2 = 32. The moves onto blue and yellow
+each fall 2 steps short. The 4 missing steps are the 4 steps back from red
+to yellow: red to violet, violet to blue, blue to green, and green to
+yellow.</p>
+<h2 id="part-2-in-stones">Part 2 in Stones</h2>
+<p>The part 2 program reads the letters in their input order and keeps two
+working values, the letter count n and the lowest color k, starting at 0
+and 6. For each color c, the program tests c &gt; 0 and then c &gt; k, and
+replaces k with c when c is not above k. Purple runs the branches:
+<code>purple up</code> opens an <code>if</code>, <code>purple down</code> starts the <code>else</code>, and
+<code>purple right</code> closes the block.</p>
+<div class="highlight"><pre><span></span><code>is c above 0?
+green down red up one red down one green up orange down two
+then
+purple up
+    is c above k?
+    red down one green up green down red down one green down yellow down green up red down one green up green down red down one green down yellow down green up orange down two
+    then
+    purple up
+        drop c
+        red up one yellow up yellow down
+    else
+    purple down
+        k = c
+        red down one green up red up one yellow up yellow down
+    end if
+    purple right
+else
+purple down
+    drop c
+    red up one yellow up yellow down
+end if
+purple right
+</code></pre></div>
+
+<p><code>green left</code> is the Stones command that drops the top value, but a sideways
+move would carry green out of its lane. The program drops c with
+<code>red up one yellow up yellow down</code> instead: push a 0, multiply c by 0, and
+add the resulting 0 to k. To set k = c, the program swaps c under k and
+drops k with the same three commands.</p>
+<p>After the loop, two lines compute 6 * n + k and subtract 6. On the example
+<code>obbvb</code>, n = 5 and k = 1, and the program prints 25 after 279 commands. On
+the viewer's larger input, the program prints 715 = 6 x 120 - 6 + 1 after
+5,341 commands.</p>
+<h2 id="part-2-waypoint-chart">Part 2 Waypoint Chart</h2>
+<p>The tape deck of the Day 2 viewer holds a cassette for each part, and the
+<code>T</code> key switches between the part 1 and part 2 programs. The part 2 program
+keeps no waypoint, so on the
+<a href="https://charlesreid1.github.io/aoc26/day2/index.html#view=larger&amp;tape=part2&amp;f=2706&amp;speed=200">part 2 tape</a>,
+the waypoint chart draws the rearranged program of the first n letters as
+one line: red first, then violet, blue, green, yellow, and orange, with
+each hop in the color of the waypoint where the hop lands. The robot stands
+at the end of the line, waypoint 6 * n - 6 + k, and a box marks the label
+of column k at the top of the chart.</p>
+<p><a href="https://charlesreid1.github.io/aoc26/day2/index.html#view=larger&amp;tape=part2&amp;f=2706&amp;speed=200"><img alt="The waypoint panel of the part 2 tape at frame 2,706 on the larger input: the rearranged program of the first 59 letters drawn as a staircase from red to orange, the robot at waypoint 349, a box on the orange column label, a diamond on waypoint 355, and the color in progress table showing n = 59, k = 1, c = 5, new k = 1, and new end 355" src="images/aoc26-day2-viewer-part2.png"></a></p>
+<p>At frame 2,706, the pass works on the 60th letter of the larger input,
+<code>v</code> (c = 5). Violet is above k = 1, so the pass drops c and keeps k. The
+robot stands at waypoint 6 x 59 - 6 + 1 = 349, the end of the rearranged
+program of the first 59 letters, and a diamond marks the new end, 6 x 59 + 1 = 355, one
+row down in the orange column.</p>
+<p>At the end of the larger run, the line stops at waypoint 715, in row 119.
+The hops table counts 115 hops of 6 steps and 5 hops of 5 steps, and the
+5-step hops are the first moves onto violet, blue, green, yellow, and
+orange. The output panel checks the printed distance against the Python
+solution:</p>
+<p><img alt="The Day 2 viewer at the end of the part 2 run on the larger input: the 120 letters, the output 715 marked checked, the waypoint chart with the whole rearranged program drawn as a staircase from waypoint 0 to waypoint 715, and the hops table with 5 hops of 5 steps and 115 hops of 6 steps" src="images/aoc26-day2-viewer-part2-end.png"></p>
+<h2 id="lanes">Lanes</h2>
+<p>The part 1 and part 2 programs keep the lanes from the
+<a href="https://charlesreid1.github.io/advent-of-code-2026-day-1-stones.html">Day 1 post</a>. Inside the loop,
+red, orange, green, and blue move only up and down, and each pass ends with
+the empty loop from Day 1 that nudges purple one column west. Yellow moves
+sideways only in part 1, where each pass runs one subtraction and one
+division, so yellow steps one column over and one column back.</p>
+<p>A Python script,
+<a href="https://github.com/charlesreid1/aoc26/blob/main/Day-02/Stones/gen.py"><code>gen.py</code></a>,
+writes the part 1 and part 2 programs from the same library of macros as
+Day 1, and stops with an error if a stone other than purple could leave
+its column inside an <code>if</code> or a loop. On the example, the larger input, and
+the four part 2 examples from the puzzle, no stone runs into another
+stone. The
+<a href="https://github.com/charlesreid1/aoc26/blob/main/Day-02/Stones/Readme.md">Day 2 readme</a>
+covers running the programs, and there are commented versions of the
+<a href="https://github.com/charlesreid1/aoc26/blob/main/Day-02/Stones/solution_comments.stn">part 1</a>
+and
+<a href="https://github.com/charlesreid1/aoc26/blob/main/Day-02/Stones/solution2_comments.stn">part 2</a>
+solutions.</p></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/advent-of-code.html">advent of code</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/esoteric-languages.html">esoteric languages</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/stones.html">stones</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+  	            	</article>
+  	            	<article>
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
                 Advent of Code 2026: Day 1: Stones
             </b></h1>
         
@@ -149,7 +407,7 @@ numbers and asks for the product of the three most common IDs. In the
 example list of 21 IDs, 57 appears six times, 43 appears five times, and
 76 appears four times, so the answer is 57 x 43 x 76 = 186276.</p>
 <p>In Python, a <code>Counter</code> from the <code>collections</code> module does the counting:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">collections</span> <span class="kn">import</span> <span class="n">Counter</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
 <span class="n">ids</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">line</span><span class="p">)</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;input&quot;</span><span class="p">)]</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">Counter</span><span class="p">(</span><span class="n">ids</span><span class="p">)</span><span class="o">.</span><span class="n">most_common</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
 </code></pre></div>
@@ -1167,360 +1425,6 @@ the forgery rate.</p>
 
 <div class="v200"></div>
   	            	</article>
-  	            	<article>
-<header>
-<div class="row">
-
-
-    <div class="col-md-12">
-        <div class="headtext" style="text-align: center;">
-            <h1><b>
-                Fermi Problems Are Quadrature Problems
-            </b></h1>
-        
-            <p class="lead">
-                Posted 
-                <time datetime="2026-09-03T12:00:00-07:00" pubdate>Thursday 09/03/2026</time>
-                in 
-                <a href="https://charlesreid1.github.io/category/mathematics.html">Mathematics</a>
-                </p>
-            <p>
-            <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/fermi-problems-are-quadrature-problems.html">permalink</a>
-            </span>
-            </p>
-        </div>
-
-    </div>
-
-</div>
-</header>
-
-
-<div class="v50"></div>
-
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="entry-content"><p>Here's a Fermi problem you'll run into sooner or later, usually in a job
-interview, sometimes over drinks with someone who wants to see how you think:</p>
-<blockquote>
-<p>How many chocolate bars are eaten each year in the United States?</p>
-</blockquote>
-<p>The provenance goes back to Enrico Fermi's Chicago physics classes, where he'd
-ask students to estimate the number of piano tuners in the city, or the width
-of a nail's head in miles, or anything else where the point wasn't the number
-but the <em>decomposition</em>. That habit of mind has since been laundered through
-McKinsey and Google into the standard interview format, but the underlying
-move is Fermi's: break a hard question into smaller questions you can each
-guess within a factor of two, and let the errors mostly cancel.</p>
-<h2 id="does-size-matter">Does Size Matter?</h2>
-<p>Before we start estimating, there's an elephant in the room that deserves to
-be named and then, deliberately, ignored. What counts as "a chocolate bar"?
-A fun-size Snickers you get in a Halloween bucket? A king-size Twix? A
-square of a Hershey's bar? A Costco-sized Toblerone? The answer changes the
-final count by an arbitrary factor of 1/2 or 2 or worse - it's the single
-variable this whole problem is most sensitive to, and it's not really a
-quantitative question at all. It's a <em>linguistic</em> knob. Turning it doesn't
-teach us anything about populations or quadrature; it just relabels what
-we're counting.</p>
-<p>So we're going to do what physicists do when a problem has a knob like this:
-we're going to assume a spherical cow. In the spirit of Fermi, "eating a
-chocolate bar" is an idealized, dimensionless <em>event</em> - a discrete unit of
-chocolate consumption, roughly the size of whatever the reader pictures when
-they hear the phrase. We're not going to quibble about grams or servings or
-whether a Reese's cup counts. If your definition differs from mine by a
-factor of two, your final answer differs from mine by a factor of two, and
-that's fine. The interesting structure of this problem lives in the
-population and its interactions, not in the definition of the counting unit,
-and the machinery we're about to build works the same way whichever
-definition you pick.</p>
-<p>With that noted and set aside, on to the actual estimation.</p>
-<h2 id="the-naive-approach-and-what-its-secretly-assuming">The Naive Approach and What It's Secretly Assuming</h2>
-<p>The textbook approach to the chocolate question looks like this. Guess that
-the average American eats maybe one chocolate bar every few days - call it
-0.3 per day. Multiply by the population, roughly 340 million. Multiply by
-365. You get something on the order of <strong>40 billion chocolate bars per year</strong>. </p>
-<p>That's your answer, and if you've picked reasonable numbers it's probably 
-within a factor of two or three of the truth.</p>
-<p>But look at what that multiplication is quietly assuming: one average
-American, one average day, one average rate. Every source of variation in the
-real population has been smoothed into a single number. If you push on the
-estimate, the assumption starts to feel thin. A five-year-old on Halloween is
-not eating the same amount of chocolate as an fifty-year-old on Halloween.
-Neither of them is eating the same amount on Halloween as they are in March.
-And it gets worse when you notice that the <em>seasonal spike itself depends on
-who you are</em>: kids own Halloween, adults own Valentine's Day, families with
-young children own Easter. (We can pretty safely assume that seniors will be
-flat across all of it.)</p>
-<p>You can try to refine the estimate by splitting into age buckets, or by
-splitting into seasonal buckets. Either helps a little. But do them
-separately and you still miss the thing that actually matters, which is that
-age and season interact. A "seasonal multiplier" averaged over the whole
-population says everyone eats three times more chocolate on Halloween. That's
-false in a specific and important way: kids eat ten times more, adults eat
-only slightly more, and the average is a fiction that lives in neither group.</p>
-<p>The interaction is real, and no amount of separately-refined marginal
-averages will recover it. We need a formalism that lets us write the joint
-structure down directly.</p>
-<h2 id="population-as-a-joint-density-or-a-little-quadrature-never-hurt-anyone">Population as a Joint Density (or, A Little Quadrature Never Hurt Anyone)</h2>
-<p>Here's the reframe. Think of the population as a <em>density</em> over some space of
-coordinates. Each person has internal coordinates <span class="math">\(\xi\)</span> - age, income, dietary
-preferences, whatever matters for the problem - and lives in the external
-coordinate of time <span class="math">\(t\)</span>. Let <span class="math">\(n(\xi, t)\)</span> be the number density of people:
-<span class="math">\(n(\xi, t)\, d\xi\)</span> is how many people have coordinates in a little box around
-<span class="math">\(\xi\)</span> at time <span class="math">\(t\)</span>. Let <span class="math">\(r(\xi, t)\)</span> be the per-capita consumption rate:
-chocolate bars per person per unit time, for a person with coordinates <span class="math">\(\xi\)</span>
-at time <span class="math">\(t\)</span>.</p>
-<p>Then the total number of chocolate bars eaten in a year is just the integral
-of the product:</p>
-<div class="math">$$
-\text{CBE} = \int_0^{1\,\text{yr}} \int_\xi r(\xi, t) \, n(\xi, t) \, d\xi \, dt
-$$</div>
-<p>Two objects, cleanly separated. <span class="math">\(n\)</span> says who exists. <span class="math">\(r\)</span> says what they do.
-The product <span class="math">\(r \cdot n\)</span> is chocolate bars per unit coordinate per unit time,
-and integrating it over the whole domain gives the total. (This is the
-<a href="https://en.wikipedia.org/wiki/Population_balance_equation">population balance
-equation</a>, a
-workhorse in chemical engineering, particle dynamics, and demography.
-We're borrowing the machinery, not reinventing it.)</p>
-<p>Now the key observation: any numerical evaluation of that integral is a
-<em>quadrature</em>. Pick a grid of abscissae <span class="math">\((\xi_i, t_j)\)</span>, assign each grid cell
-a weight <span class="math">\(w_{ij}\)</span> (in the simplest case, just the cell's width), and sum:</p>
-<div class="math">$$
-\text{CBE} \approx \sum_{i,j} w_{ij} \, r(\xi_i, t_j) \, n(\xi_i, t_j)
-$$</div>
-<p>That's the whole game. The naive Fermi estimate we started with -
-rate × population × 365 - is exactly this sum with a single term: one
-<span class="math">\(\xi\)</span>-bin covering everyone, one <span class="math">\(t\)</span>-bin covering the whole year, one
-average rate. It's a one-point quadrature over the joint density.
-<em>Refining a Fermi estimate is refining a quadrature grid.</em> Everything from
-the back-of-envelope guess up to a full numerical integration lives on the
-same continuum.</p>
-<p>And crucially, this formulation does not require <span class="math">\(r\)</span> to factor as an
-age-dependent piece times a seasonal piece. You fill in each grid cell
-independently, so any interaction between coordinates is preserved by
-construction. That's exactly the structure the marginal-average approach
-destroys.</p>
-<p>There's one more idea worth borrowing from numerical analysis here. The
-whole art of Gaussian quadrature is that abscissae should not be evenly
-spaced - they should cluster where the integrand varies fastest. The same
-instinct applies to Fermi estimation: <strong>a good quadrature grid matches the
-shape of what you're integrating, not the shape of the axis you're
-integrating over.</strong> For the chocolate problem, the "time" axis has twelve
-months, but the <em>integrand</em> has three spikes: Halloween, Valentine's,
-Easter. Using twelve evenly-spaced monthly bins would spend most of your
-resolution on quiet months where the integrand is flat and boring.
-Concentrating your grid on the three candy-heavy windows plus one bin for
-"everything else" captures almost all the structure with a quarter of the
-work. That reduction - twelve bins to four - is not a shortcut; it's the
-correct grid for this integrand.</p>
-<p>There's a subtlety worth naming here, though. When we collapse twelve
-evenly-spaced months into four unevenly-sized "seasons," we're doing
-something a little sneaky: we're letting the <em>content</em> of the year (which
-holiday, which age group's spike) reshape the time axis itself. What
-was a pure <strong>external dimension</strong> - clock time, marching uniformly forward -
-is being warped into an <strong>internal dimension</strong> that carries information about 
-the integrand. That works cleanly here because there's no other process on 
-the time axis we care about. As problems gain dimensions, though, that 
-alignment can break. </p>
-<p>(As a more involved example, if we were trying to approximate number of chocolate
-bars eaten by a population, but under conditions of continuous changes in population
-or demographics, then integrating the total population over time would
-need a properly-resolved time axis - lumping 46 weeks into one bin would
-be throwing away real information. The seasonal grid works for our problem,
-because the integrand's structure and external axis's structure happen to
-coincide. If they don't, keep them separate, and "pay" for the extra abscissas
-(with a bit more bookkeeping).</p>
-<h2 id="working-the-chocolate-problem-with-interactions">Working the Chocolate Problem With Interactions</h2>
-<p>With the framework in hand, the estimate becomes a table. Rows are age
-buckets, columns are seasonal windows, each cell holds the number of bars
-eaten by that group in that window.</p>
-<p>For the age axis, four buckets are enough: kids (0-12), teens (13-19),
-adults (20-64), and seniors (65+). Population is roughly uniform over
-these bands, so with 340 million Americans we can allocate roughly 55M
-kids, 30M teens, 190M adults, and 65M seniors. (Uniform-in-age is a lie,
-but a small enough one that the drama of this problem lives in <span class="math">\(r\)</span>, not
-in <span class="math">\(n\)</span>. That itself is a useful diagnostic - it tells us where refining
-would and wouldn't help.)</p>
-<p>For the time axis, four bins: a Halloween window (~2 weeks around Oct 31),
-a Valentine's window (~2 weeks around Feb 14), an Easter window (~2 weeks
-around the spring holiday), and the remaining ~46 weeks of the year lumped
-into "rest of year." Numbers below are bars per person per day, and we'll
-multiply through by bucket population and bin length at the end.</p>
-<table>
-<thead>
-<tr>
-<th></th>
-<th>Halloween (14d)</th>
-<th>Valentine's (14d)</th>
-<th>Easter (14d)</th>
-<th>Rest (312d)</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Kids (55M)</td>
-<td>3.0</td>
-<td>0.4</td>
-<td>1.5</td>
-<td>0.3</td>
-</tr>
-<tr>
-<td>Teens (30M)</td>
-<td>2.0</td>
-<td>0.6</td>
-<td>0.4</td>
-<td>0.4</td>
-</tr>
-<tr>
-<td>Adults (190M)</td>
-<td>0.5</td>
-<td>1.5</td>
-<td>0.3</td>
-<td>0.25</td>
-</tr>
-<tr>
-<td>Seniors (65M)</td>
-<td>0.2</td>
-<td>0.3</td>
-<td>0.2</td>
-<td>0.15</td>
-</tr>
-</tbody>
-</table>
-<p>Look at that matrix for a second. The kids row peaks on Halloween. The
-adults row peaks on Valentine's. Easter has a bump for kids and almost
-nothing for anyone else. Seniors are flat and low. <strong>No product of a
-row-vector and a column-vector produces this pattern</strong> - the matrix is not
-rank-1, and any factorization <span class="math">\(r(\xi, t) = r_{\text{age}}(\xi) \cdot s(t)\)</span>
-would flatten these ridges into a smooth surface that gets every cell
-wrong. This is precisely the structure the joint formulation preserves and
-the marginal-refinement approach loses.</p>
-<p>Summing (population × rate × days) cell by cell:</p>
-<div class="math">$$
-\text{CBE} \approx \sum_{i,j} n_i \cdot r_{ij} \cdot w_j \approx 44 \text{ billion bars/year}
-$$</div>
-<p>Which is, satisfyingly, in the same order of magnitude as the naive
-estimate from the first section (40 billion for the naive approach, 44 billion
-for the quadrature estimate). That's the usual outcome, and it's not a
-knock on the framework - it's a reminder that averaging over correlated
-variables often lands close to the truth by luck. What the framework buys
-you isn't necessarily a better number; it's a <em>legible</em> number. Every
-approximation is named and located in a specific cell. If you wanted to
-sharpen the estimate, you'd know exactly where to add resolution - split
-Halloween into "trick-or-treat night" and "the week after," split kids
-into "young enough to trick-or-treat" and "too cool for it" - and you'd be
-adding grid points to the ridges, which is exactly what a higher-order
-quadrature scheme does automatically.</p>
-<p>That's the transferable idea, and it generalizes beyond chocolate.
-Any Fermi problem about a population - how many haircuts per year, how
-many gallons of coffee consumed per week, how many miles driven per day -
-is an integral of a per-capita rate against a number density over some
-joint coordinate space. The reason the standard "multiply the averages"
-trick works at all is that most people's mental <span class="math">\(r\)</span> is smooth enough that
-a one-point quadrature suffices. When it isn't - when the coordinates
-interact, when the ridges matter - the framework tells you exactly where
-to add resolution and why. You stop guessing a single average and start
-choosing a grid.</p>
-<h2 id="references">References</h2>
-<ul>
-<li>Wikipedia, <a href="https://en.wikipedia.org/wiki/Population_balance_equation">Population balance equation</a>.</li>
-<li>Wikipedia, <a href="https://en.wikipedia.org/wiki/Fermi_problem">Fermi problem</a>.</li>
-<li>Wikipedia, <a href="https://en.wikipedia.org/wiki/Gaussian_quadrature">Gaussian quadrature</a>.</li>
-</ul>
-<script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
-    var align = "center",
-        indent = "0em",
-        linebreak = "false";
-
-    if (false) {
-        align = (screen.width < 768) ? "left" : align;
-        indent = (screen.width < 768) ? "0em" : indent;
-        linebreak = (screen.width < 768) ? 'true' : linebreak;
-    }
-
-    var mathjaxscript = document.createElement('script');
-    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
-    mathjaxscript.type = 'text/javascript';
-    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
-
-    var configscript = document.createElement('script');
-    configscript.type = 'text/x-mathjax-config';
-    configscript[(window.opera ? "innerHTML" : "text")] =
-        "MathJax.Hub.Config({" +
-        "    config: ['MMLorHTML.js']," +
-        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
-        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
-        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
-        "    displayAlign: '"+ align +"'," +
-        "    displayIndent: '"+ indent +"'," +
-        "    showMathMenu: true," +
-        "    messageStyle: 'normal'," +
-        "    tex2jax: { " +
-        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
-        "        displayMath: [ ['$$','$$'] ]," +
-        "        processEscapes: true," +
-        "        preview: 'TeX'," +
-        "    }, " +
-        "    'HTML-CSS': { " +
-        "        availableFonts: ['STIX', 'TeX']," +
-        "        preferredFont: 'STIX'," +
-        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
-        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
-        "    }, " +
-        "}); " +
-        "if ('default' !== 'default') {" +
-            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-        "}";
-
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
-}
-</script></div>
-
-    </div>
-</div>
-
-<div class="v20"></div>
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="tags">
-            <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/mathematics.html">mathematics</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/fermi-problems.html">fermi problems</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/quadrature.html">quadrature</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/numerical-methods.html">numerical methods</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/chocolate.html">chocolate</a>
-                    &nbsp;&nbsp;
-        </div>
-
-    </div>
-</div>
-
-
-<div class="v200"></div>
-  	            	</article>
 
 <div class="row">
     <div class="col-md-4 col-centered" style="text-align: center;">
@@ -1550,6 +1454,9 @@ choosing a grid.</p>
 
             <h2>December 2026</h2>
 
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/advent-of-code-2026-day-2-stones.html">Advent of Code 2026: Day 2: Stones</a>
+            </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/advent-of-code-2026-day-1-stones.html">Advent of Code 2026: Day 1: Stones</a>
             </p>
