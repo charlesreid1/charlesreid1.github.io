@@ -1,5 +1,5 @@
 Title: Advent of Code 2025: Day 2: A Christmas Tree in Obfuscated C
-Date: 2026-12-11 17:00
+Date: 2025-12-09 18:15
 Category: Computer Science
 Tags: c, obfuscation, ioccc, code golf, advent of code, prompts
 Status: draft
@@ -79,7 +79,7 @@ The prompt follows a plan that works for any program:
    every pass, compile, run, and compare the answer to the reference, so a
    pass that breaks the program gets caught right away.
 3. Order the passes from the inside out: program structure first, then
-   names and data, then the preprocessor, and the visual shape last. The
+   names, and the visual shape last. The
    shape comes last because fitting code into a picture only works once
    the code is compact and has stopped changing.
 4. Finish with strict compiler warnings and a write-up.
@@ -124,29 +124,17 @@ The prompt,
 [`obfuscator_prompt.md`](https://github.com/charlesreid1/aoc25/blob/main/Day-02/C/obfuscator_prompt.md),
 casts the model as an IOCCC expert and takes two inputs: the reference
 implementation and a target shape (here, a Christmas tree). The work runs
-in six rounds:
+in rounds:
 
-1. **Analysis and plan.** Describe the program, count its characters, draw
-   the target shape as a grid of `#` and `.` cells, and pick the techniques
-   that suit this program.
+1. **Analysis and plan.** Describe the program, count its characters, and
+   draw the target shape as a grid of `#` and `.` cells.
 2. **Structural obfuscation.** Merge every function into `main()`. Replace
    `if` and loops with the ternary operator (`a ? b : c`), the comma
    operator (which runs two expressions in a row), and short-circuit
-   evaluation (`a && f()` calls `f` only when `a` is true). Replace if/else
-   trees with arithmetic or lookup tables.
-3. **Data and identifier obfuscation.** Rename everything to single
-   characters or look-alikes (`O` and `0`, `l` and `1`). Encode string
-   literals as integer arrays or XOR-scrambled bytes, write constants as
-   expressions (42 becomes `6*9-12+6`), and alias keywords with `#define`.
-4. **Preprocessor and type abuse.** Write macros that expand to half a
-   statement or an unmatched brace, use digraphs (two-character spellings
-   such as `<:` for `[`), use pre-1989 K&R function declarations, and
-   build code with the stringize (`#`) and token-paste (`##`) operators.
-5. **Shape fitting.** Lay the code into the `#` cells of the grid, filling
-   gaps with comments, no-op expressions, or dead code.
-6. **Polish.** Compile under gcc and clang with `-Wall -Wextra -pedantic`,
-   then write an IOCCC-style remarks file and pick a filename and author
-   pseudonym.
+   evaluation (`a && f()` calls `f` only when `a` is true).
+3. **Identifier obfuscation.** Rename everything to single characters.
+4. **Shape fitting.** Lay the code into the `#` cells of the grid.
+5. **Polish.** Compile under gcc and clang with `-Wall -Wextra -pedantic`.
 
 Every round shows the full source and confirms that it compiles and prints
 the right answer. The program has to stay under the IOCCC limit of 4096
@@ -155,9 +143,7 @@ Surprise me with techniques I didn't list."
 
 ## Techniques in the Tree
 
-The tree uses the structural round, the renaming half of the data round,
-and the shape round. It has no macros, encoded strings, or preprocessor
-tricks:
+Six techniques turn the reference implementation into the tree:
 
 * **One function.** The three helper functions are folded into `main()`,
   and the range test becomes an inner `for` loop that ends in `break`.
@@ -184,39 +170,8 @@ from 8 characters at the top to 41 at the bottom, over a trunk of
 character in it is code. The program went from 138 lines and 3385 bytes to
 42 lines and 1853 bytes, with 944 characters that are not whitespace, well
 under the 4096 limit. On macOS, `gcc -Wall -Wextra -pedantic -std=c11`
-compiles the tree with no warnings.
-
-## The Longer Prompt
-
-Two weeks later, a longer version of the prompt,
-[`c_prompt.txt`](https://github.com/charlesreid1/aoc25/blob/main/c_prompt.txt),
-went into the repo on the same evening as the
-[Day 3 C solution](https://github.com/charlesreid1/aoc25/blob/main/Day-03/C/solution.c).
-The longer prompt keeps the plan and adds four things:
-
-* **Orientation and workspace.** The model reads the problem text, the
-  example, and the Python solution, which serves as the reference
-  implementation. Each phase saves to a fixed file in a `tmp/` folder
-  (`clean.c`, `golf.c`, `obfusc.c`, `shaped.c`), and the last phase
-  deletes `tmp/` and checks that only `solution.c`, the Makefile, and
-  `remarks.txt` remain. The Day 2 Makefile had once listed a build target
-  for `round2_tree_final.c`, a file that never made it into the repo.
-* **A golf phase.** Before obfuscating, the model crushes the clean program
-  into the fewest characters it can, with tricks like the return value of
-  `scanf` as a loop condition, `"FT"[c]` in place of `c?"T":"F"`, global
-  variables that start at zero, and `a[b]` written as `b[a]`. The
-  obfuscation phase then expands the golfed core, and the prompt asks for
-  code that grows "longer AND more confusing."
-* **Misdirection.** Dead code that looks important, comments that lie, and
-  macros named for the wrong operation, such as
-  `#define SUM(a,b) ((a)*(b))`.
-* **A blueprint for the shape.** For each row width, the prompt lists C
-  constructs that fit: a lone `;` or `}` for the narrowest rows, loop
-  headers and `printf` calls for medium rows, string literals and chained
-  ternaries for long rows. It also lists elastic elements that change a
-  row's width without changing the program, such as the text inside a
-  string, `42` written as `(6*7)`, adjacent string literals, and extra
-  parentheses. Trailing spaces and `//` comments are banned as padding, and
-  no-op filler has to stay under 5% of the characters.
+(Apple clang 21) compiles the tree with four `-Wmisleading-indentation`
+warnings, each where a statement follows an `if` or a `for` on the same
+row of the tree.
 
 Merry Christmas, ya filthy animal.
