@@ -367,7 +367,7 @@ and what we want is coverage of odds _and_ evens in
 the range $1 \dots n$. This is also why we reduce
 $\mod (2n + 1)$, which is guaranteed to be odd - 
 if we reduced $\mod 2n$ we would run into the same
-problem of wrapping back garound to the even integers.
+problem of wrapping back around to the even integers.
 
 If we step through the doubling permutation to factor it
 into its cycles, we start at 1 and connect it to 2. 
@@ -399,7 +399,7 @@ odd numbers (also thanks to the choice of the odd
 modulus $2n+1$):
 
 $$
-\left( 1 \, 2 \, 4 \, 8 \ 16 \, 15 \, 13 \, 9 \right)
+\left( 1 \, 2 \, 4 \, 8 \, 16 \, 15 \, 13 \, 9 \right)
 $$
 
 Consider the $16 \rightarrow 15$ connection. Stepping through
@@ -421,7 +421,7 @@ earlier, which we expected to see since it indicates the
 known fact that item 6 will be removed 3rd. 
 
 $$
-\left( 3 \, 6 \, 12 \, 17 \, 14 \, 11 \, 5 \, 10 \right)
+\left( 3 \, 6 \, 12 \, 7 \, 14 \, 11 \, 5 \, 10 \right)
 $$
 
 Finally, reversing and trimming the values larger than 8:
@@ -567,6 +567,14 @@ $$
 and at the conclusion of those $r$ operations, we mark the
 starting item for the next round. That item will be the 
 last item to be removed.
+
+Here $\lg{n}$ is the base 2 logarithm, $\log_2{n}$, the
+power you raise 2 to in order to get $n$. The floor brackets
+round down to the nearest integer, so
+$2^{ \left\lfloor{ \lg{n} }\right\rfloor }$ is the largest
+power of 2 that is less than or equal to $n$. For $n = 11$,
+$\lg{11} \approx 3.46$ rounds down to 3, and
+$r = 11 - 2^3 = 3$.
 
 
 ## Algorithm D Summary
