@@ -62,9 +62,10 @@ through the circle ($m$ if we include the starting
 point), skipping items that have already been removed,
 and remove an item from the circle.
 
-We indicate the starting point with a red dot in Step 0,
-then indicate the removal index with a red dot and the
-corresponding removal index.
+We indicate the starting point with a red dot in Step 0.
+In each later step, the item just removed gets a red dot
+labeled with its removal index, and items removed in
+earlier steps show as open circles.
 
 <table>
 
@@ -177,7 +178,7 @@ $$
 \end{smallmatrix}\bigr)
 $$
 
-While this notation is more intuitive (makes it easier to answer
+While this notation is more intuitive (it makes it easier to answer
 a variety of questions), it is also inconvenient notation, since
 there are many equivalent ways of writing a single permutation.
 
@@ -185,7 +186,9 @@ there are many equivalent ways of writing a single permutation.
 ### Writing the Solution Permutation: Cycle Notation
 
 In Part 1 we also introduced cycles and cycle notation. Writing a
-permutation as a cycle is a unique representation of that permutation.
+permutation as cycles, with each cycle starting at its smallest element
+and the cycles sorted by their first elements, gives a unique
+representation of that permutation.
 By tracing which elements are permuted with other elements, we can
 turn the two-row representation into a cycle representation.
 
@@ -200,7 +203,7 @@ $$
 ### Visual Representation of Solution Permutation
 
 To represent the Josephus permutation graphically, we draw lines 
-connecting the edges that permute and form cycles:
+connecting the items in each cycle:
 
 <img alt="circle with undirected permutation paths" 
 src="images/josephus_8_4_circ.png" width="350px" />
@@ -240,9 +243,10 @@ As before, we proceed from the red dot, moving
 forward $m-1$ items and removing the $m^{th}$
 item.
 
-We indicate the starting point with a red dot in Step 0,
-then indicate the removal index with a red dot and the
-corresponding removal index.
+We indicate the starting point with a red dot in Step 0.
+In each later step, the item just removed gets a red dot
+labeled with its removal index, and items removed in
+earlier steps show as open circles.
 
 <table>
 
@@ -381,7 +385,7 @@ $$
 
 ### Cycle Notation
 
-When factored into a cycle, this gives:
+When factored into cycles, this gives:
 
 $$
 \left( 1 \, 6 \, 3 \, 9 \, 8 \, 4 \, 2 \right)
@@ -391,7 +395,7 @@ $$
 ### Circle Permutation Diagram
 
 To represent the Josephus permutation graphically, we draw lines 
-connecting the edges that permute and form cycles:
+connecting the items in each cycle:
 
 <img alt="circle with undirected permutation paths" 
 src="images/josephus_11_2_circ.png" width="350px" />

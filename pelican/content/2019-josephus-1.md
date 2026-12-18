@@ -21,10 +21,10 @@ in Boris Kordemsky's The Moscow Puzzles.
 
 > Purrer has decided to take a nap. He dreams
 > he is encircled by $n$ mice: $n-1$ gray and 1 white.
-> He hears is owner saying, "Purrer, you are to
+> He hears his owner saying, "Purrer, you are to
 > eat each $m$-th mouse, keeping the same 
 > direction. The last mouse you eat must be
-> the white one.
+> the white one."
 > 
 > Which mouse should he start with?
 
@@ -34,7 +34,7 @@ Josephus problem.
 
 Donald Knuth presents a more unsettling version of this problem,
 so I'll just let his (rather gleeful) description of the original
-problem suffice (except - what's this "we" stuff?)
+problem suffice (except - what's this "we" stuff?).
 
 From Section 1.3.2 of <u>The Art of Computer Programming</u> (Vol. 1),
 Exercise 22 presents the Josephus Problem:
@@ -43,7 +43,7 @@ Exercise 22 presents the Josephus Problem:
 > with a particular position, we count around the circle and brutally execute
 > every $m^{th}$ man (the circle closing as men are decapitated). For example,
 > the execution order when $n = 8, m = 4$ is $54613872$: the first man is fifth
-> to go, the second man is fourth, etc. Write a program which prints outs the
+> to go, the second man is fourth, etc. Write a program which prints out the
 > order of execution when $n = 24, m = 11$.  Try to design a clever algorithm
 > that works at high speed when $n$ and $m$ are large.
 
@@ -67,7 +67,7 @@ Which plate of sushi will be eaten last?
 ### More Backstory
 
 More background on the Josephus problem and its various solutions is given in a
-letter to the editor from the Fibonacci Quarterly, Issue 1 of 1976 ([Part
+letter to the editor in the Fibonacci Quarterly, Volume 14, Issue 1 (1976) ([Part
 1](https://fq.math.ca/Scanned/14-1/letter2-a.pdf) and [Part
 2](https://fq.math.ca/Scanned/14-1/letter2-b.pdf)) written in response to an
 article that gave a solution to the problem of "Idiot's Roulette" (identical to
@@ -88,7 +88,7 @@ that are useful.
 
 We can think of the outcome of the Josephus problem as a
 "Josephus permutation" - a permutation that reorders the
-sushi plates in the circle (numbered by their positoin in the 
+sushi plates in the circle (numbered by their position in the 
 circle) into the order in which they are removed from the
 circle.
 
@@ -154,7 +154,7 @@ is plate 6, so that will be on top of the stack of
 plates (stacks are first in, last out).
 
 We cover permutations and permutation notation 
-in the context of Rubiks Cubes on the 
+in the context of Rubik's Cubes on the 
 [Rubiks Cube/Permutations](https://charlesreid1.com/wiki/Rubiks_Cube/Permutations)
 page of the charlesreid1.com wiki.
 
@@ -214,7 +214,7 @@ rather complicated application of the cycle
 notation, so a solid understanding of
 cycle notation is important.
 
-We cover cycle notation in the context of Rubiks Cubes
+We cover cycle notation in the context of Rubik's Cubes
 on the [Rubiks Cube/Permutations](https://charlesreid1.com/wiki/Rubiks_Cube/Permutations)
 page of the charlesreid1.com wiki (in particular,
 the sections on [Permutation Algebra](https://charlesreid1.com/wiki/Rubiks_Cube/Permutations#Permutation_Algebra)
@@ -236,11 +236,11 @@ plates of sushi, and we wish to know which position
 (which plate of sushi) will be eaten 2,999,998th,
 and we also wish to have the answer instantaneously.
 
-If we're dealing with smaller values of n and m,
+If we're dealing with smaller values of $n$ and $m$,
 though, we can simulate a solution to the Josephus 
 problem using a circular linked list.
 
-**Linked Lists**
+**Linked Lists:**
 
 Briefly, a linked list is a type of list whose
 elements consist of _nodes_, small bundles containing
@@ -287,7 +287,7 @@ repo: <https://git.charlesreid1.com/cs/java/src/branch/master/lists/linked-lists
 
 A Python implementation used to solve the Josephus
 problem is available in the cs/josephus repo:
-repo: <https://git.charlesreid1.com/cs/josephus>
+<https://git.charlesreid1.com/cs/josephus>
 
 ## TeX for Diagrams
 
@@ -302,7 +302,7 @@ package to draw polygons that are useful in
 illustrating the circles of the Josephus problem
 and in visualizing various permutations.
 
-A few examples and links to Github Gists with TeX 
+A few examples and links to GitHub Gists with TeX 
 code follow.
 
 ### Empty Josephus Circle Diagram
