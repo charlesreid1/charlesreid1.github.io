@@ -2,7 +2,6 @@ Title: Advent of Code 2026: Day 4: Stones
 Date: 2026-12-17 23:45
 Category: Computer Science
 Tags: advent of code, esoteric languages, stones
-Status: draft
 
 In [Stones](https://github.com/zphixon/stones), each command is a slide of
 one of six colored stones on a 12 by 6 board, and each kind of slide is a
