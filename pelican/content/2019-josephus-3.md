@@ -8,6 +8,7 @@ This is Part 3 of an N-part series.
 * [The Josephus Problem: Part 1: The Problem](https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html)
 * [The Josephus Problem: Part 2: Two Examples](https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html)
 * [The Josephus Problem: Part 3: Solving the Double Step Case](https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html)
+* [The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S](https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html)
 
 [TOC]
 
@@ -20,7 +21,8 @@ can be solved two ways:
 - Algorithm S: Label Skipped Nodes Algorithm
 
 In this blog post we cover Algorithm D, which makes 
-use of a doubling permutation. 
+use of a doubling permutation. We cover Algorithm S in
+[Part 4](https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html).
 
 In the first section ([Algorithm D: Using Doubling Permutation](#algorithm-d-using-doubling-permutation))
 we start by showing the recipe as applied 
@@ -615,4 +617,16 @@ the key to surviving is to remember your powers
 of 2, to carry out $r = n - 2^{ \left\lfloor{ \lg{n} }\right\rfloor }$
 removal operations, and to
 grab the next open spot in the circle.
+
+
+## Next Steps: Algorithm S
+
+In **[Part 4](https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html)** we will solve the double-step
+case a second way, with Algorithm S, which labels the
+items that get skipped and explains why Algorithm D's
+reverse-and-trim recipe works.
+
+In **[Part 5](#)** we will show several ways to solve
+the general case, and walk through some examples
+where we apply the solution procedure.
 

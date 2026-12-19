@@ -8,6 +8,7 @@ This is Part 2 of an N-part series.
 * [The Josephus Problem: Part 1: The Problem](https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html)
 * [The Josephus Problem: Part 2: Two Examples](https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html)
 * [The Josephus Problem: Part 3: Solving the Double Step Case](https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html)
+* [The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S](https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html)
 
 [TOC]
 
@@ -163,7 +164,7 @@ src="images/josephus_8_4_step8R.png" width="350px" />
 
 ### Writing the Solution Permutation: Two Row Notation
 
-As mentioned in Part 1, we can think about the final removal order
+As mentioned in [Part 1](https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html), we can think about the final removal order
 of sushi plates (or mice, or soldiers) as a special permutation, 
 the Josephus permutation. If we want to write the Josephus permutation
 using the standard two-row notation for permutations, we would write
@@ -410,7 +411,12 @@ Our next steps are simple: solve it!
 In **[Part 3](https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html)** we will show the solution of the
 special case of $m = 2$ (the double-step case).
 
-In **[Part 4](#)** we will show several ways to solve
+In **[Part 4](https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html)** we will solve the double-step
+case a second way, with Algorithm S, which labels the
+items that get skipped and explains why the Part 3
+solution works.
+
+In **[Part 5](#)** we will show several ways to solve
 the general case, and walk through some examples
 where we apply the solution procedure.
 
