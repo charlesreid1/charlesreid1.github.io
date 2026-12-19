@@ -510,8 +510,8 @@ The code to generate these diagrams is below.
 \path [->, shorten > = 3 pt, blue, shorten < = 4 pt, > = stealth] (pol.corner 4) edge (pol.corner 1);
 
 % cycle 2 (2 8)
-\path [->, shorten > = 3 pt, green, shorten < = 4 pt, > = stealth] (pol.corner 2) edge (pol.corner 8);
-\path [->, shorten > = 3 pt, green, shorten < = 4 pt, > = stealth] (pol.corner 8) edge (pol.corner 2);
+\path [->, shorten > = 3 pt, magenta, shorten < = 4 pt, > = stealth] (pol.corner 2) edge (pol.corner 8);
+\path [->, shorten > = 3 pt, magenta, shorten < = 4 pt, > = stealth] (pol.corner 8) edge (pol.corner 2);
 
 % cycle 3 (5 9 11 )
 \path [->, shorten > = 3 pt, red, shorten < = 4 pt, > = stealth] (pol.corner 5) edge (pol.corner 9);
