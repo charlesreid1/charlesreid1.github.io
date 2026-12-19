@@ -334,7 +334,7 @@ but this time we re-implemented it in Python and used some
 basic object-oriented Python techniques and class decorators
 (class methods, memoized functions, etc.)
 
-You can find the code here: <https://git.charlesreid1.com/cs/python/src/branch/master/math/pi_continued_fraction_convergents.py>
+You can find the code here: <https://git.charlesreid1.com/cs/python/src/branch/main/math/pi_continued_fraction_convergents.py>
 
 We will return to the topic of continued fractions and cover 
 general continued fractions (and importantly, the recurrence

@@ -284,7 +284,7 @@ Circular linked lists are covered on the
 charlesreid1.com wiki on the [Linked Lists/Java/Circular](https://charlesreid1.com/wiki/Linked_Lists/Java/Circular)
 page, and are implemented in Java in the 
 [cs/java](https://git.charlesreid1.com/cs/java)
-repo: <https://git.charlesreid1.com/cs/java/src/branch/master/lists/linked-lists>
+repo: <https://git.charlesreid1.com/cs/java/src/branch/main/lists/linked-lists>
 
 A Python implementation used to solve the Josephus
 problem is available in the cs/josephus repo:

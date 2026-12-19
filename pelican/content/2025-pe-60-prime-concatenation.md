@@ -151,4 +151,4 @@ this case), it is fast in practice.
   [Project Euler/60](https://charlesreid1.com/wiki/Project_Euler/60)
 * [PE 60 on projecteuler.net](https://projecteuler.net/problem=60)
 * Our Java solution:
-  <https://git.charlesreid1.com/cs/euler/src/branch/master/java/Problem060.java>
+  <https://git.charlesreid1.com/cs/euler/src/branch/main/java/Problem060.java>
