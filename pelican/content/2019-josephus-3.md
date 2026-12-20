@@ -9,6 +9,7 @@ This is Part 3 of an N-part series.
 * [The Josephus Problem: Part 2: Two Examples](https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html)
 * [The Josephus Problem: Part 3: Solving the Double Step Case](https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html)
 * [The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S](https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html)
+* [The Josephus Problem: Part 5: Solving the General Case](https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html)
 
 [TOC]
 
@@ -626,7 +627,7 @@ case a second way, with Algorithm S, which labels the
 items that get skipped and explains why Algorithm D's
 reverse-and-trim recipe works.
 
-In **[Part 5](#)** we will show several ways to solve
+In **[Part 5](https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html)** we will show several ways to solve
 the general case, and walk through some examples
 where we apply the solution procedure.
 
