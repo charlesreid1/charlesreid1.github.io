@@ -2,7 +2,6 @@ Title: The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm
 Date: 2019-03-23 14:00
 Category: Computer Science
 Tags: graphs, puzzles, algorithms, josephus, latex
-Status: draft
 
 This is Part 4 of an N-part series.
 
@@ -10,6 +9,7 @@ This is Part 4 of an N-part series.
 * [The Josephus Problem: Part 2: Two Examples](https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html)
 * [The Josephus Problem: Part 3: Solving the Double Step Case](https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html)
 * [The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S](https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html)
+* [The Josephus Problem: Part 5: Solving the General Case](https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html)
 
 [TOC]
 
@@ -420,5 +420,5 @@ When $m = 2$ this reduces to $2s - 1$, the backward step from Fact 7.
 For larger $m$ the backward step is no longer a doubling, so there is
 no doubling permutation to factor.
 
-In **[Part 5](#)** we will work through the general case and walk
+In **[Part 5](https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html)** we will work through the general case and walk
 through some examples where we apply the solution procedure.
