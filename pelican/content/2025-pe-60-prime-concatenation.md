@@ -1,7 +1,7 @@
 Title: Project Euler 60: Finding Five Primes That Concatenate to Primes
 Date: 2025-04-14 20:00
 Category: Mathematics
-Tags: project euler, primes, combinatorial search, brute force
+Tags: project euler, primes, search, brute force, mathematics, number theory, graphs, java
 
 [Project Euler problem 60](https://projecteuler.net/problem=60) is a
 nice mid-difficulty combinatorial search problem. It has enough

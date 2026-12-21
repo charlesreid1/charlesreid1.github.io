@@ -1,7 +1,7 @@
 Title: Project Euler 227 (The Chase): When Brute Force Costs 80 Days
 Date: 2025-04-19 20:00
 Category: Mathematics
-Tags: project euler, markov chains, probability, brute force, fundamental matrix
+Tags: project euler, markov chains, probability, brute force, fundamental matrix, mathematics, dice
 
 [Project Euler problem 227](https://projecteuler.net/problem=227) - "The
 Chase" - is a nice example of a problem where the brute force approach

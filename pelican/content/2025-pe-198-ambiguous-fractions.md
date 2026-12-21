@@ -1,7 +1,7 @@
 Title: Project Euler 198 and Continued Fractions: When Is a Rational Ambiguous?
 Date: 2025-04-15 22:00
 Category: Mathematics
-Tags: project euler, continued fractions, number theory, rational approximation
+Tags: project euler, continued fractions, number theory, rational approximation, mathematics
 
 [Project Euler problem 198](https://projecteuler.net/problem=198) is a
 number theory problem that turns out to be almost entirely about

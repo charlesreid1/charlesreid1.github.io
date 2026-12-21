@@ -1,7 +1,7 @@
 Title: Ken Binmore's <i>Game Theory</i> and Nash Equilibrium in Shadowrun
 Date: 2025-05-17 20:00
 Category: Reading
-Tags: reading, game theory, binmore, nash equilibrium, shadowrun, ttrpg, mathematics
+Tags: reading, game theory, binmore, nash equilibrium, shadowrun, ttrpg, mathematics, probability, dice
 
 We spent part of May 2025 reading Ken Binmore's *Game Theory: A Very
 Short Introduction* (Oxford, 2007). It is a 176-page book that has no
