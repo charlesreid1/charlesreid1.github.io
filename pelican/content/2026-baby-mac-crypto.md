@@ -1,7 +1,7 @@
 Title: Baby Mac Crypto
 Date: 2026-11-05 11:00
 Category: Mathematics
-Tags: probability, coupon collector, size bias, inclusion exclusion, format preserving encryption, insurance
+Tags: probability, size bias, inclusion exclusion, format preserving encryption, insurance, combinatorics, mathematics, encryption
 
 The fictional Acme Insurance Corp employs a team of recreational
 mathematicians, people who study the fun parts of math (game theory,

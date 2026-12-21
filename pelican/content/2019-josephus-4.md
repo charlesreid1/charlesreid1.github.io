@@ -1,7 +1,7 @@
 Title: The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S
 Date: 2019-03-23 14:00
 Category: Computer Science
-Tags: graphs, puzzles, algorithms, josephus, latex
+Tags: graphs, puzzles, algorithms, josephus, latex, combinatorics
 
 This is Part 4 of an N-part series.
 

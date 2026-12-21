@@ -1,7 +1,7 @@
 Title: Advent of Code 2026: Day 2: Stones
 Date: 2026-12-12 23:45
 Category: Computer Science
-Tags: advent of code, esoteric languages, stones
+Tags: advent of code, esoteric languages, stones, python, programming
 
 My [Day 2 solutions](https://github.com/charlesreid1/aoc26/tree/main/Day-02/Stones)
 for Advent of Code 2026 are written in

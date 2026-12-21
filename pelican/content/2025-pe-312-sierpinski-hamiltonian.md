@@ -1,7 +1,7 @@
 Title: Project Euler 312: Hamiltonian Cycles on Sierpiński Graphs
 Date: 2025-04-20 20:00
 Category: Mathematics
-Tags: project euler, graph theory, hamiltonian cycles, sierpinski, recursion, oeis
+Tags: project euler, graph theory, hamiltonian cycles, sierpinski, recursion, oeis, combinatorics
 
 [Project Euler problem 312](https://projecteuler.net/problem=312) is one
 of the harder problems we have worked through. It combines graph theory,

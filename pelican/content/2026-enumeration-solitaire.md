@@ -1,7 +1,7 @@
 Title: Enumeration Solitaire: Derangements with Four Copies of Each Rank
 Date: 2026-08-26 20:00
 Category: Mathematics
-Tags: probability, combinatorics, inclusion exclusion, generating functions, derangements, riddler
+Tags: probability, combinatorics, inclusion exclusion, generating functions, derangements, riddler, python, puzzles, cards, mathematics
 
 Enumeration Solitaire is a one-player card game with a two-sentence
 rule set and a genuinely nontrivial answer. You shuffle a deck, deal

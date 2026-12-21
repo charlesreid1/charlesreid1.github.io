@@ -1,7 +1,7 @@
 Title: Baby Poker: The Smallest Interesting Bluffing Game
 Date: 2026-08-25 20:00
 Category: Mathematics
-Tags: game theory, probability, poker, nash equilibrium, riddler
+Tags: game theory, probability, poker, nash equilibrium, riddler, puzzles, dice, mathematics
 
 Baby Poker is a two-player dice game that fits on a napkin and still
 manages to be a real bluffing game. Each player rolls a single die

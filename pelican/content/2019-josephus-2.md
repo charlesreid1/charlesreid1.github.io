@@ -1,7 +1,7 @@
 Title: The Josephus Problem: Part 2: Two Examples
 Date: 2019-03-20 14:00
 Category: Computer Science
-Tags: graphs, puzzles, algorithms, josephus, latex
+Tags: graphs, puzzles, algorithms, josephus, latex, combinatorics
 
 This is Part 2 of an N-part series.
 

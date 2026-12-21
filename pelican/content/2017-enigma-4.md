@@ -1,7 +1,7 @@
 Title: Enigma Cipher Implementation: Part 4: Combinatorics
 Date: 2017-03-22 19:00
 Category: Enigma
-Tags: ciphers, enigma, encryption, java
+Tags: ciphers, enigma, encryption, java, combinatorics
 
 In this, the fourth article in a series on implementing the Enigma cipher in Java,
 we use some big number libraries to explore the combinatorics of the Enigma encryption scheme

@@ -1,7 +1,7 @@
 Title: Advent of Code 2026: Day 1: Stones
 Date: 2026-12-09 23:45
 Category: Computer Science
-Tags: advent of code, esoteric languages, stones
+Tags: advent of code, esoteric languages, stones, python, programming
 
 [Stones](https://github.com/zphixon/stones) is an esoteric programming
 language in which every command slides a colored stone across a 12 by 6

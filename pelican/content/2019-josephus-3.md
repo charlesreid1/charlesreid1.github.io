@@ -1,7 +1,7 @@
 Title: The Josephus Problem: Part 3: Solving the Double Step Case
 Date: 2019-03-22 14:00
 Category: Computer Science
-Tags: graphs, puzzles, algorithms, josephus, latex
+Tags: graphs, puzzles, algorithms, josephus, latex, combinatorics
 
 This is Part 3 of an N-part series.
 

@@ -1,7 +1,7 @@
 Title: Perl vs. Java: N Queens Problem
 Date: 2017-03-22 22:00
 Category: Computer Science
-Tags: java, perl, algorithms, recursion, n-queens
+Tags: java, perl, algorithms, recursion, n-queens, arrays
 
 ## Table of Contents 
 
