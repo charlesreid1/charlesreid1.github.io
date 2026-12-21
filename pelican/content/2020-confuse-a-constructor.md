@@ -1,7 +1,7 @@
 Title: Confuse-A-Constructor: When Class A's Constructor Returns Objects of Type B
 Date: 2020-02-22 13:00
 Category: Python
-Tags: python, constructor, computer science, object oriented programming
+Tags: python, constructor, computer science, object oriented programming, programming
 
 [TOC]
 

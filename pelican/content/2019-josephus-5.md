@@ -1,7 +1,7 @@
 Title: The Josephus Problem: Part 5: Solving the General Case
 Date: 2019-03-24 14:00
 Category: Computer Science
-Tags: graphs, puzzles, algorithms, josephus, latex
+Tags: graphs, puzzles, algorithms, josephus, latex, combinatorics
 
 This is Part 5 of an N-part series.
 

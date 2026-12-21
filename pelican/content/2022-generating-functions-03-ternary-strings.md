@@ -1,7 +1,7 @@
 Title: Generating Functions Part 3: Ternary Strings and Exponential Generating Functions
 Date: 2022-10-25 12:00
 Category: Mathematics
-Tags: mathematics, generating functions, egf, combinatorics, strings
+Tags: mathematics, generating functions, combinatorics, strings
 
 This is part 3 of our series on generating functions.
 [Part 1](generating-functions-part-1-solving-the-quicksort-recurrence.html)

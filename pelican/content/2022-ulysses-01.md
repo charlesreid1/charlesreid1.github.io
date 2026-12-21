@@ -1,7 +1,7 @@
 Title: How to Read Ulysses
 Date: 2022-03-02 21:00
 Category: Ulysses
-Tags: reading, Ulysses, Joyce
+Tags: reading, ulysses, joyce
 
 [TOC]
 

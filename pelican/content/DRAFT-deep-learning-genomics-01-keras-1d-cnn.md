@@ -1,7 +1,7 @@
 Title: Deep Learning for Genomics: Part 1: Keras Convolutional Neural Networks for DNA Sequences
 Date: 2019-05-08 14:00
 Category: Computational Biology
-Tags: python, keras, computational biology, bioinformatics, algorithms, dna, machine learning, deep learning, neural networks, convolutional neural networks, cnn
+Tags: python, keras, computational biology, bioinformatics, algorithms, dna, machine learning, deep learning, neural networks, convolutional neural networks
 Status: draft
 
 # Table of Contents

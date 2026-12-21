@@ -1,7 +1,7 @@
 title: Automatically Generating Up-To-Date requirements.txt for Python Projects
 Date: 2019-12-12 12:12
 Category: Python
-Tags: python, pip, version control, make, makefile
+Tags: python, pip, version control, make
 
 [TOC]
 

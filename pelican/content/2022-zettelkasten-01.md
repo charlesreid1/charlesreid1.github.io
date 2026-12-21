@@ -1,7 +1,7 @@
 Title: Using MediaWiki as a Zettelkasten or External Brain
 Date: 2022-01-28 13:00
 Category: Zettelkasten
-Tags: zettelkasten, mediawiki, vpn, note taking, memory
+Tags: zettelkasten, mediawiki, note taking, memory
 
 [TOC]
 

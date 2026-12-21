@@ -1,7 +1,7 @@
 Title: Python: From Args to Kwargs
 Date: 2020-02-25 16:00
 Category: Python
-Tags: python, programming, arguments, functions, methods, parameters
+Tags: python, programming
 
 [TOC]
 

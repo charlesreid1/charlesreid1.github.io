@@ -1,7 +1,7 @@
 Title: Deconvoluting Convolutional Neural Networks
 Date: 2019-05-29 14:00
 Category: Machine Learning
-Tags: deep learning, machine learning, neural networks, python, keras, convolutional neural networks, cnn
+Tags: deep learning, machine learning, neural networks, python, keras, convolutional neural networks
 
 [TOC]
 

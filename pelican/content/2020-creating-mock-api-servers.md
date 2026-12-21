@@ -1,7 +1,7 @@
 Title: Creating Mock API Servers
 Date: 2020-02-26 22:00
 Category: Python
-Tags: http, server, python, mock, mocking, api, flask, web server
+Tags: http, python, mocking, api, flask, web server
 
 [TOC]
 

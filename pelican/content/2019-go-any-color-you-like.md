@@ -1,7 +1,7 @@
 Title: Any Color You Like, As Long As It's 00ADD8
 Date: 2019-02-23 10:00
 Category: Go
-Tags: go, golang, rosalind, bioinformatics, black, python, gofmt
+Tags: go, golang, black, python, gofmt, programming
 
 A short post with some thoughts on how writing Go code has
 helped me learn to stop worrying and love auto-formatting tools.

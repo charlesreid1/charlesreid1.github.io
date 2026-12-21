@@ -1,7 +1,7 @@
 Title: Mocking AWS in Unit Tests
 Date: 2019-09-23 9:00
 Category: Python
-Tags: python, pytest, tests, aws, mock, mocking
+Tags: python, pytest, testing, aws, mocking
 
 [TOC]
 
