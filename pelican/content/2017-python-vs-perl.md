@@ -1,7 +1,7 @@
 Title: Python vs. Perl: N Queens Problem
 Date: 2017-03-25 20:00
 Category: Computer Science
-Tags: python, perl, java, algorithms, recursion, n-queens
+Tags: python, perl, java, algorithms, recursion, n-queens, backtracking
 
 ## Table of Contents 
 

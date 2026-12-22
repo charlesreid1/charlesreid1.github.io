@@ -1,7 +1,7 @@
 Title: Traveling Schoolteacher Problem
 Date: 2017-04-30 13:00
 Category: Java
-Tags: computer science, guava, graph, tsp
+Tags: computer science, guava, graphs, tsp, java
 
 * [The Traveling Schoolteacher Problem](#tstp-intro)
 * [The Mathematical Model](#tstp-math)

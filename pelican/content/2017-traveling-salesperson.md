@@ -1,7 +1,7 @@
 Title: Solving the Traveling Salesperson Problem with Java and Guava
 Date: 2017-03-23 11:00
 Category: Java
-Tags: computer science, guava, graph, tsp
+Tags: computer science, guava, graphs, tsp, java
 
 ## Table of Contents
 

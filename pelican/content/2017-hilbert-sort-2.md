@@ -1,7 +1,7 @@
 Title: CSE 143 Final Project: Hilbert Sort: 2. The Solution Algorithm
 Date: 2017-06-27 11:00
 Category: Computer Science
-Tags: programming, computer science, final project, competitive programming, hilbert sort
+Tags: programming, computer science, final project, competitive programming, hilbert sort, sorting
 
 # Table of Contents
 

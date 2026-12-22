@@ -1,7 +1,7 @@
 Title: Teaching Recursion with the N Queens Problem
 Date: 2017-05-16 18:00
 Category: Computer Science
-Tags: java, algorithms, recursion, n-queens
+Tags: java, algorithms, recursion, n-queens, backtracking
 
 Table of Contents:
 

@@ -1,7 +1,7 @@
 Title: CSE 143 Final Project: Hilbert Sort: 3. The Code
 Date: 2017-06-30 20:00
 Category: Computer Science
-Tags: programming, computer science, final project, competitive programming, hilbert sort, java
+Tags: programming, computer science, final project, competitive programming, hilbert sort, java, sorting
 
 # Table of Contents
 
