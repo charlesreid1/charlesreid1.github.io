@@ -1,7 +1,7 @@
 Title: Undergraduate Research Project: Wireless Sensor Networks for Internet of Things Applications (Part 2: The Technologies)
 Date: 2017-05-14 12:00
 Category: Wireless
-Tags: wireless, security, undergraduate research project, stunnel, SSH, aircrack, mongodb, python, jupyter, linux, raspberry pi
+Tags: wireless, security, undergraduate research project, stunnel, ssh, aircrack, mongodb, python, jupyter, linux, raspberry pi
 
 * [Undergraduate Research (UGR) Project: The Technologies](#ugr2-tech)
 	* [Overview of the UGR Project](#ugr2-overview)

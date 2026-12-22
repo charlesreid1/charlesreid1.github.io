@@ -2,7 +2,7 @@ Title: First Post of the Fall, Part 2: Flaskadillo
 Date: 2018-10-30 16:00
 Updated: 2018-10-30 16:00
 Category: Python
-Tags: Github, Software, Python, Flask
+Tags: github, software, python, flask
 
 ## Flask + ILLO = Flaskadillo
 

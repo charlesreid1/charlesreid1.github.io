@@ -1,7 +1,7 @@
 Title: 4x4 Rubik's Cube: Part 4: Sequence Order
 Date: 2018-01-25 10:00
 Category: Rubiks Cube
-Tags: rubiks cube, combinatorics, permutations, python, puzzles, art of computer programming, knuth
+Tags: rubiks cube, combinatorics, permutations, python, puzzles, art of computer programming, knuth, mathematics
 
 *This is Part 4 of a 4-part blog post 
 on the mathematics of the 4x4 Rubik's Cube, 

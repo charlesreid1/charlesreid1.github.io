@@ -1,7 +1,7 @@
 Title: Better Timing of Guava Traveling Salesperson Problem Code: Timing Scripts
 Date: 2017-04-01 9:00
 Category: Java
-Tags: computer science, command line, guava, graph, TSP, make, awk, performance
+Tags: computer science, command line, guava, graph, tsp, make, awk, performance
 
 * [Before We Begin: The Code](#better-timing-thecode)
 * [Timing Scripts](#better-timing-timing)

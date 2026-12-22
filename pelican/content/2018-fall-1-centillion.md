@@ -2,7 +2,7 @@ Title: First Post of the Fall, Part 1: Data Commons
 Date: 2018-10-27 19:00
 Updated: 2018-10-27 19:00
 Category: Centillion
-Tags: DCPPC, Data Commons, Github, Community, Science, Centillion
+Tags: dcppc, data commons, github, community, science, centillion, python, flask
 
 
 ## Background: a bit about the Data Commons

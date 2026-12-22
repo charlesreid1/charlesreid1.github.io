@@ -1,7 +1,7 @@
 Title: CSE 143 Final Project: Hilbert Sort: 1. The Problem
 Date: 2017-06-23 16:30
 Category: Computer Science
-Tags: programming, computer science, final project, competitive programming, hilbert sort 
+Tags: programming, computer science, final project, competitive programming, hilbert sort
 
 # Table of Contents
 

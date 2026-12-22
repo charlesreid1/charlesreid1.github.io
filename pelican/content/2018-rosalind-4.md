@@ -1,7 +1,7 @@
 Title: Recursive Backtracking in Go for Bioinformatics Applications: 2. Generating Variations
 Date: 2018-12-28 14:00
 Category: Computational Biology
-Tags: go, golang, rosalind, bioinformatics, recursion, backtracking, strings, combinatorics
+Tags: go, golang, rosalind, bioinformatics, recursion, backtracking, strings, combinatorics, computational biology
 
 _This is the second in a series of three blog posts describing our
 solution to a bioinformatics problem from Rosalind.info,
