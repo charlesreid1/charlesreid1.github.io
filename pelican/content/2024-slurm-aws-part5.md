@@ -2,7 +2,6 @@ Title: Slurm on AWS: Part 5: Partitions, Instance Types, and Node Pools
 Date: 2024-11-04 12:00
 Category: Computer Science
 Tags: slurm, aws, hpc, ec2
-Status: draft
 
 [TOC]
 
