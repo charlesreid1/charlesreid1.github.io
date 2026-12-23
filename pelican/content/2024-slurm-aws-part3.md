@@ -2,7 +2,6 @@ Title: Slurm on AWS: Part 3: Controllers and Workers
 Date: 2024-10-21 12:00
 Category: Computer Science
 Tags: slurm, aws, hpc, ec2, bash
-Status: draft
 
 [TOC]
 
