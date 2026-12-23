@@ -20,7 +20,7 @@ page of our wiki.
 The marbles-in-a-can problem from part 2 was order-independent. A can
 containing three reds, two blues, and one yellow is the same can no matter
 what order you put the marbles in. That is why ordinary generating functions
-worked - the coefficient of $z^n$ just counted unordered combinations.
+worked - the coefficient of $z^n$ counted unordered combinations.
 
 Now suppose we are counting ternary strings: sequences of digits from
 $\{0, 1, 2\}$ of length $n$. Here order matters. $012$ and $210$ are
@@ -34,8 +34,10 @@ $$
 e^z = \sum_{n \geq 0} \dfrac{z^n}{n!}
 $$
 
-The $n!$ in the denominator is where the "order matters" bookkeeping
-happens automatically.
+The $n!$ matters when we multiply. The product of two exponential
+generating functions has coefficients
+$\sum_k \binom{n}{k} a_k b_{n-k}$, and the $\binom{n}{k}$ counts the ways
+to choose which $k$ of the $n$ positions go to the first factor.
 
 ## The Problem
 
@@ -47,7 +49,9 @@ of 0s.
 As with the marbles problem, we write one generating function per digit
 and multiply.
 
-**Digits 1 and 2** are unconstrained - any number can appear:
+**Digits 1 and 2** are unconstrained. Any number can appear, and there is
+one way to fill $k$ chosen positions with a single digit, so every
+coefficient is 1:
 
 $$
 E_1(z) = E_2(z) = e^z = \sum_{n \geq 0} \dfrac{z^n}{n!}
@@ -60,7 +64,7 @@ $$
 1 + \dfrac{z^2}{2!} + \dfrac{z^4}{4!} + \dfrac{z^6}{6!} + \dots
 $$
 
-Here is a nice trick. Write out $e^z$ and $e^{-z}$:
+To get that series, write out $e^z$ and $e^{-z}$:
 
 $$
 e^{z}  = 1 + \dfrac{z}{1!} + \dfrac{z^2}{2!} + \dfrac{z^3}{3!} + \dfrac{z^4}{4!} + \dots
@@ -82,19 +86,17 @@ $$
 E_0(z) = \dfrac{e^{z} + e^{-z}}{2}
 $$
 
-The $(e^z + e^{-z})/2$ trick is one of the most useful little identities
-in this whole business. If you ever need "only even terms" or "only odd
-terms", this is how you get them.
+This function is $\cosh z$. In general $\tfrac{A(z) + A(-z)}{2}$ keeps
+only the even terms of a series and $\tfrac{A(z) - A(-z)}{2}$ keeps only
+the odd terms.
 
 ## Multiplying
 
 The overall generating function is
 
 $$
-E(z) = E_0(z) \cdot E_1(z) \cdot E_2(z) = e^{z} \cdot e^{z} \cdot \dfrac{e^{z} + e^{-z}}{2} = \dfrac{e^{3z} + e^{z}}{2}
+E(z) = E_0(z) \cdot E_1(z) \cdot E_2(z) = \dfrac{e^{z} + e^{-z}}{2} \cdot e^{z} \cdot e^{z} = \dfrac{e^{3z} + e^{z}}{2}
 $$
-
-which is beautifully compact.
 
 ## Extracting the Coefficient
 
@@ -126,24 +128,25 @@ Strings with two 0s have the two 0s in one of $\binom{3}{2} = 3$ positions
 and a 1 or 2 in the remaining position, giving $3 \cdot 2 = 6$. Total is
 $8 + 6 = 14$. ✓
 
-## The Payoff
+## Ordinary and Exponential Generating Functions
 
 Ordinary generating functions counted the marbles problem, where order did
 not matter. Exponential generating functions handled the ternary-strings
 problem, where order did. In both cases the recipe is the same:
 
-1. Write down a generating function per "slot" (per color, per digit).
+1. Write down a generating function per color or per digit.
 2. Encode the constraints in the shape of the individual series.
 3. Multiply.
 4. Read off the coefficient.
 
-The only real difference is whether you build out of $z^n$ or $\tfrac{z^n}{n!}$,
-and which little identities you have in your toolkit for shaping series to
-match constraints. The $(e^z + e^{-z})/2$ trick is one of the good ones.
+The difference is whether you build out of $z^n$ or $\tfrac{z^n}{n!}$,
+which changes what multiplication does: an ordinary product adds up counts,
+and an exponential product also chooses which positions each part
+occupies. The even-terms identity $\tfrac{A(z) + A(-z)}{2}$ works in both.
 
 ## References
 
 * Our wiki notes:
   [Generating Functions](https://charlesreid1.com/wiki/Generating_Functions)
-* Trotter, *Applied Combinatorics*, Chapter 8 (exponential generating
+* Keller and Trotter, *Applied Combinatorics*, Chapter 8 (exponential generating
   functions section)
