@@ -99,18 +99,18 @@
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
-                SQL Injection UNION Attacks: Turning a Product Listing Into a User Dump
+                Slurm on AWS: Part 1: Faking a Data Center
             </b></h1>
         
             <p class="lead">
                 Posted 
-                <time datetime="2023-05-21T17:00:00-07:00" pubdate>Sunday 05/21/2023</time>
+                <time datetime="2024-10-07T12:00:00-07:00" pubdate>Monday 10/07/2024</time>
                 in 
-                <a href="https://charlesreid1.github.io/category/security.html">Security</a>
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
                 </p>
             <p>
             <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/sql-injection-union-attacks-turning-a-product-listing-into-a-user-dump.html">permalink</a>
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">permalink</a>
             </span>
             </p>
         </div>
@@ -127,127 +127,718 @@
 <div class="row">
     <div class="col-md-12" style="text-align: left;">
 
-        <div class="entry-content"><p>Part 3 of our
-<a href="working-through-the-portswigger-web-security-academy.html">PortSwigger Web Security Academy series</a>.
-<a href="sql-injection-fundamentals-four-attack-shapes.html">Part 2</a> sketched the
-four SQL injection shapes at a bird's-eye view. This post drills into one
-of them: the UNION attack. It is one of the most useful shapes to
-understand because it converts a small SQLi foothold into an "I can read
-anything in the database" primitive.</p>
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#the-problem">The Problem</a></li>
+<li><a href="#power-saving">Power Saving</a></li>
+<li><a href="#cloud-nodes">Cloud Nodes</a></li>
+<li><a href="#controller-and-worker-scripts">Controller and Worker Scripts</a></li>
+<li><a href="#controller-scripts">Controller Scripts</a><ul>
+<li><a href="#slurm_resumesh-and-slurm_suspendsh">slurm_resume.sh and slurm_suspend.sh</a></li>
+<li><a href="#slurm_scalingpy">slurm_scaling.py</a></li>
+</ul>
+</li>
+<li><a href="#worker-user-data">Worker User Data</a></li>
+<li><a href="#the-reaper">The Reaper</a></li>
+<li><a href="#the-lifecycle-of-a-job">The Lifecycle of a Job</a></li>
+<li><a href="#timeouts">Timeouts</a></li>
+<li><a href="#next-up">Next Up</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the first post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done. I ran a cluster built this way at a
+previous job, and this series writes down how it worked.</p>
+<p>The series is divided into four parts:</p>
+<ul>
+<li>Part 1 (this post) - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> - the scripts that glue Slurm to the EC2 API</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> - the cluster itself: partitions, instance types, and node pools</li>
+</ul>
+<p>The code in this post is short sketches of each script, with error
+handling left out. <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> has the full scripts.</p>
+<h1 id="the-problem">The Problem</h1>
+<p>Slurm is a job scheduler for HPC (high-performance computing) clusters.
+Users submit batch jobs with <code>sbatch</code>, and the Slurm controller daemon,
+<code>slurmctld</code>, decides which machines run which jobs. Each worker machine
+runs a Slurm daemon, <code>slurmd</code>, that launches jobs and reports back to the
+controller.</p>
+<p>Slurm was written for clusters in a server room. The configuration file
+<code>slurm.conf</code>, which every machine in the cluster has a copy of, lists
+every node by name, along with its CPU count and memory:</p>
+<div class="highlight"><pre><span></span><code>NodeName=node[001-128] CPUs=32 RealMemory=250000
+PartitionName=batch Nodes=node[001-128] Default=YES State=UP
+</code></pre></div>
+
+<p>A partition is Slurm's name for a queue: a named group of nodes that
+jobs get submitted to.</p>
+<p>Suppose the <code>batch</code> partition needs all 128 nodes during a large batch
+run and almost none on a quiet weekend. In a server room, the 128
+machines sit in the rack either way. On AWS, each EC2 instance is
+billed for as long as the instance runs, whether or not the instance is
+running a job, so the cluster should run 128 instances during the batch
+run and close to zero on the weekend. Slurm has no built-in notion of a
+cloud provider, so the fixed list of 128 node names in <code>slurm.conf</code> has
+to line up with a changing set of EC2 instances.</p>
+<h1 id="power-saving">Power Saving</h1>
+<p>Slurm already has the feature we need. To save electricity in a data
+center, Slurm can power off idle nodes and power them back on when jobs
+show up. The <a href="https://slurm.schedmd.com/power_save.html">Slurm Power Saving Guide</a>
+covers the details. The parts that matter here are a handful of
+settings in <code>slurm.conf</code>:</p>
+<div class="highlight"><pre><span></span><code>ResumeProgram=/usr/sbin/slurm_resume.sh
+SuspendProgram=/usr/sbin/slurm_suspend.sh
+SuspendTime=300
+SuspendTimeout=60
+ResumeTimeout=900
+SuspendExcParts=debug
+</code></pre></div>
+
+<p>When a pending job needs nodes that are powered down, <code>slurmctld</code> runs
+<code>ResumeProgram</code>. When a node has sat idle for <code>SuspendTime</code> seconds,
+<code>slurmctld</code> runs <code>SuspendProgram</code>. Both programs run on the controller
+machine, as the user named by <code>SlurmUser</code> in <code>slurm.conf</code> (here,
+<code>slurm</code>), and both receive one argument: the names of the nodes, written
+as a Slurm hostlist expression like <code>node[001-003,007]</code>.</p>
+<p>Slurm does not care what the two programs do. In a server room they
+might send a wake-on-LAN packet or talk to a power distribution unit.
+On AWS, the resume program creates EC2 instances and the suspend
+program terminates them. Slurm hands over a list of names, then waits
+for those nodes to check in.</p>
+<h1 id="cloud-nodes">Cloud Nodes</h1>
+<p>The second piece is the node state <code>CLOUD</code>:</p>
+<div class="highlight"><pre><span></span><code>NodeName=node[001-128] CPUs=32 RealMemory=250000 State=CLOUD
+</code></pre></div>
+
+<p>A <code>CLOUD</code> node starts out powered down, and the controller does not
+know its network address. For an ordinary node, the address defaults to
+the node name, which the server room's DNS resolves. On AWS, nothing
+resolves <code>node001</code>, and each new instance gets a new private IP
+address. Something has to tell the controller the address of each
+worker after the worker boots; in this cluster, the worker does that
+itself, with <code>scontrol update</code> (see Worker User Data below).</p>
+<p>Put the two pieces together and the controller sees a rack of 128
+powered-down machines named <code>node001</code> through <code>node128</code>, none of which
+exist. When a job needs four of them, the controller runs
+<code>ResumeProgram</code> with four names, and four EC2 instances need to show
+up, boot, take those four names, and start <code>slurmd</code>.</p>
+<h1 id="controller-and-worker-scripts">Controller and Worker Scripts</h1>
+<p>The cluster has two kinds of machines, the controller and the workers,
+and the glue between Slurm and EC2 is split between them:</p>
+<ul>
+<li><strong>Controller</strong>, one long-lived EC2 instance running <code>slurmctld</code>:<ul>
+<li><code>slurm_resume.sh</code>, a Bash script that <code>slurmctld</code> runs as <code>ResumeProgram</code></li>
+<li><code>slurm_suspend.sh</code>, a Bash script that <code>slurmctld</code> runs as <code>SuspendProgram</code></li>
+<li><code>slurm_scaling.py</code>, a Python script that the two Bash scripts call once per node name, and the only script that creates or terminates instances</li>
+<li><code>slurm_reaper.py</code>, a Python script that cron runs every 20 minutes to clean up when Slurm's records and EC2's records disagree</li>
+</ul>
+</li>
+<li><strong>Workers</strong>, short-lived EC2 instances running <code>slurmd</code>:<ul>
+<li>the worker user data, a Bash script stored in the <code>slurm-worker</code> EC2 launch template, which runs once on each new worker at first boot</li>
+</ul>
+</li>
+</ul>
+<p>All four controller scripts live in <code>/usr/sbin/</code> on the controller.
+Nothing on a worker calls the EC2 API to create or terminate
+instances; a worker only reads its own tags.</p>
+<p><img alt="The controller instance holds the Slurm node list, slurmctld, slurm_resume.sh, slurm_suspend.sh, slurm_scaling.py, and slurm_reaper.py. slurmctld runs slurm_resume.sh when a pending job needs powered-down nodes and slurm_suspend.sh when a node is idle for SuspendTime. Both scripts call slurm_scaling.py with a node name and up or down, and slurm_scaling.py calls run_instances and terminate_instances on EC2. slurm_reaper.py, run by cron, reads the node list with scontrol show nodes and reads and terminates EC2 instances. EC2 starts the worker instance, tagged Name=node001, whose user data starts slurmd and registers with slurmctld." src="/images/slurm-aws-concept.svg"></p>
+<p>slurm_scaling.py tags each new instance with two tags: Name, set to
+the Slurm node name, and Cluster, set to the cluster's name. The
+instance for <code>node001</code> carries the tag Name=node001. The scripts keep no other
+record of which instance belongs to which node:</p>
+<ul>
+<li>The worker user data reads the new instance's own Name tag to find out which Slurm node the instance is supposed to be.</li>
+<li>slurm_scaling.py looks up instances by Name and Cluster tags to find the instance to terminate.</li>
+<li>slurm_reaper.py matches Slurm nodes to instances by Name tag.</li>
+</ul>
+<p>The Cluster tag lets several Slurm clusters share one AWS account.
+Each cluster has its own controller and its own <code>slurm.conf</code>, and two
+clusters can both have a node named <code>node001</code>; a Name tag alone would
+let a development cluster's slurm_scaling.py terminate the production
+cluster's <code>node001</code>. Every EC2 lookup in these scripts filters on
+Cluster as well as Name, and the value is the same string as
+<code>ClusterName</code> in that cluster's <code>slurm.conf</code>. The controller's IAM role
+can enforce the same boundary with a condition on the Cluster tag, so
+a bug in one cluster's scripts cannot terminate another cluster's
+instances.</p>
+<p>A suspend terminates the instance and never stops the instance. A
+stopped instance keeps its disk and costs money for storage, and a node
+that comes back from a stop brings back whatever state the last job
+left behind. Every node in this cluster boots from the same machine
+image and starts clean.</p>
+<h1 id="controller-scripts">Controller Scripts</h1>
+<h2 id="slurm_resumesh-and-slurm_suspendsh">slurm_resume.sh and slurm_suspend.sh</h2>
+<p><code>slurmctld</code> runs slurm_resume.sh on the controller, as the <code>slurm</code> user,
+with one hostlist argument. The script expands the hostlist into node
+names with <code>scontrol show hostnames</code> and calls slurm_scaling.py once per
+node name:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/bin/bash</span>
+<span class="c1"># /usr/sbin/slurm_resume.sh, run by slurmctld on the controller</span>
+<span class="nv">LOG</span><span class="o">=</span>/var/log/slurm_scaling.log
+<span class="k">for</span><span class="w"> </span>node_name<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="k">$(</span>scontrol<span class="w"> </span>show<span class="w"> </span>hostnames<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$1</span><span class="s2">&quot;</span><span class="k">)</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;</span><span class="k">$(</span>date<span class="k">)</span><span class="s2"> resume </span><span class="nv">$node_name</span><span class="s2">&quot;</span><span class="w"> </span>&gt;&gt;<span class="w"> </span><span class="nv">$LOG</span>
+<span class="w">    </span>/usr/sbin/slurm_scaling.py<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$node_name</span><span class="s2">&quot;</span><span class="w"> </span>up<span class="w"> </span>&gt;&gt;<span class="w"> </span><span class="nv">$LOG</span><span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span>
+<span class="k">done</span>
+</code></pre></div>
+
+<p>slurm_suspend.sh is the same script with <code>resume</code> changed to <code>suspend</code>
+and <code>up</code> changed to <code>down</code>. <code>slurmctld</code> does not record the output of
+either program, so both scripts append to <code>/var/log/slurm_scaling.log</code>
+on the controller, including any EC2 API errors from slurm_scaling.py.
+The controller's setup creates that log file and makes the <code>slurm</code> user
+its owner. When a node never comes up, <code>/var/log/slurm_scaling.log</code> on
+the controller is the first place to look.</p>
+<h2 id="slurm_scalingpy">slurm_scaling.py</h2>
+<p>slurm_scaling.py takes a node name and the word <code>up</code> or <code>down</code>. The
+sketch below uses boto3, the AWS SDK (software development kit) for
+Python. boto3 gets its AWS credentials from the controller's IAM
+(Identity and Access Management) instance role, which allows the EC2
+calls below:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="c1"># /usr/sbin/slurm_scaling.py NODE_NAME up|down</span>
+<span class="kn">import</span> <span class="nn">sys</span>
+<span class="kn">import</span> <span class="nn">boto3</span>
+
+<span class="n">ec2</span> <span class="o">=</span> <span class="n">boto3</span><span class="o">.</span><span class="n">client</span><span class="p">(</span><span class="s2">&quot;ec2&quot;</span><span class="p">)</span>
+<span class="n">CLUSTER</span> <span class="o">=</span> <span class="s2">&quot;example&quot;</span>  <span class="c1"># same as ClusterName in slurm.conf</span>
+
+<span class="k">def</span> <span class="nf">pick_instance</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="c1"># Every node in the single batch partition is the same instance type</span>
+    <span class="k">return</span> <span class="s2">&quot;r7i.8xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span>  <span class="c1"># instance type, use spot</span>
+
+<span class="k">def</span> <span class="nf">instances_tagged</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="c1"># Every instance for this node that is not terminated</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">ec2</span><span class="o">.</span><span class="n">describe_instances</span><span class="p">(</span><span class="n">Filters</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;tag:Name&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="n">node_name</span><span class="p">]},</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;tag:Cluster&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="n">CLUSTER</span><span class="p">]},</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;instance-state-name&quot;</span><span class="p">,</span>
+         <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;pending&quot;</span><span class="p">,</span> <span class="s2">&quot;running&quot;</span><span class="p">,</span> <span class="s2">&quot;stopping&quot;</span><span class="p">,</span> <span class="s2">&quot;stopped&quot;</span><span class="p">]},</span>
+    <span class="p">])</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">response</span><span class="p">[</span><span class="s2">&quot;Reservations&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">r</span><span class="p">[</span><span class="s2">&quot;Instances&quot;</span><span class="p">]]</span>
+
+<span class="k">def</span> <span class="nf">up</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="n">instances</span> <span class="o">=</span> <span class="n">instances_tagged</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">i</span><span class="p">[</span><span class="s2">&quot;State&quot;</span><span class="p">][</span><span class="s2">&quot;Name&quot;</span><span class="p">]</span> <span class="o">==</span> <span class="s2">&quot;pending&quot;</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">instances</span><span class="p">):</span>
+        <span class="k">return</span>  <span class="c1"># an instance for this node is already starting</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">instances</span><span class="p">:</span>
+        <span class="c1"># leftover instance from an earlier failure</span>
+        <span class="n">ec2</span><span class="o">.</span><span class="n">terminate_instances</span><span class="p">(</span><span class="n">InstanceIds</span><span class="o">=</span><span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="s2">&quot;InstanceId&quot;</span><span class="p">]])</span>
+    <span class="n">instance_type</span><span class="p">,</span> <span class="n">use_spot</span> <span class="o">=</span> <span class="n">pick_instance</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+    <span class="n">tags</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;Key&quot;</span><span class="p">:</span> <span class="s2">&quot;Name&quot;</span><span class="p">,</span> <span class="s2">&quot;Value&quot;</span><span class="p">:</span> <span class="n">node_name</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">&quot;Key&quot;</span><span class="p">:</span> <span class="s2">&quot;Cluster&quot;</span><span class="p">,</span> <span class="s2">&quot;Value&quot;</span><span class="p">:</span> <span class="n">CLUSTER</span><span class="p">}]</span>
+    <span class="n">request</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+        <span class="n">LaunchTemplate</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;LaunchTemplateName&quot;</span><span class="p">:</span> <span class="s2">&quot;slurm-worker&quot;</span><span class="p">},</span>
+        <span class="n">InstanceType</span><span class="o">=</span><span class="n">instance_type</span><span class="p">,</span>
+        <span class="n">MinCount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">MaxCount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+        <span class="n">TagSpecifications</span><span class="o">=</span><span class="p">[{</span><span class="s2">&quot;ResourceType&quot;</span><span class="p">:</span> <span class="s2">&quot;instance&quot;</span><span class="p">,</span> <span class="s2">&quot;Tags&quot;</span><span class="p">:</span> <span class="n">tags</span><span class="p">}],</span>
+    <span class="p">)</span>
+    <span class="k">if</span> <span class="n">use_spot</span><span class="p">:</span>
+        <span class="n">request</span><span class="p">[</span><span class="s2">&quot;InstanceMarketOptions&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;MarketType&quot;</span><span class="p">:</span> <span class="s2">&quot;spot&quot;</span><span class="p">}</span>
+    <span class="n">ec2</span><span class="o">.</span><span class="n">run_instances</span><span class="p">(</span><span class="o">**</span><span class="n">request</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">down</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">instances_tagged</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+        <span class="n">ec2</span><span class="o">.</span><span class="n">terminate_instances</span><span class="p">(</span><span class="n">InstanceIds</span><span class="o">=</span><span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="s2">&quot;InstanceId&quot;</span><span class="p">]])</span>
+
+<span class="n">node_name</span><span class="p">,</span> <span class="n">command</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+<span class="k">if</span> <span class="n">command</span> <span class="o">==</span> <span class="s2">&quot;up&quot;</span><span class="p">:</span>
+    <span class="n">up</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+<span class="k">elif</span> <span class="n">command</span> <span class="o">==</span> <span class="s2">&quot;down&quot;</span><span class="p">:</span>
+    <span class="n">down</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+</code></pre></div>
+
+<p><code>up</code> terminates any leftover instance for the node before starting a
+new instance, so two instances never claim one Slurm node.</p>
+<p><code>pick_instance</code> is where the instance type gets chosen. Slurm passes
+nothing but node names, so slurm_scaling.py has to decide which EC2
+instance type each node becomes, and whether to request a spot instance
+(spare EC2 capacity sold at a discount, which AWS can take back with
+two minutes' warning) or an on-demand instance (full price, never taken
+back). With one partition, one hardcoded line does the job. The <code>CPUs</code>
+and <code>RealMemory</code> values in <code>slurm.conf</code> play no part in this choice:
+Slurm uses those values to decide how many jobs fit on a node, AWS never
+sees them, and keeping them in step with the instance type is the
+cluster administrator's job. <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> covers picking instance types for
+many partitions.</p>
+<p>The <code>slurm-worker</code> launch template holds everything shared by all
+workers: the machine image, network, security groups, disk, IAM role,
+and the worker user data.</p>
+<h1 id="worker-user-data">Worker User Data</h1>
+<p>EC2 user data is a shell script, supplied by whoever launches the
+instance, that runs as root when the instance first boots. The worker
+user data is stored in the <code>slurm-worker</code> launch template, so every
+worker that slurm_scaling.py starts runs the same script.</p>
+<p>Slurm knows nothing about the instance until the worker user data
+connects the instance to the controller. The sketch below is that part
+of the script. The script asks the instance metadata service, an HTTP
+endpoint at <code>169.254.169.254</code> that every EC2 instance can query for
+facts about itself, for the instance ID, region, and private hostname;
+the first <code>curl</code> call gets a session token, which the metadata service
+requires on every later request. The script then reads the instance's
+Name tag, which slurm_scaling.py set to the Slurm node name:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/bin/bash</span>
+<span class="c1"># Worker user data, stored in the slurm-worker launch template.</span>
+<span class="c1"># Runs as root on each new worker instance at first boot.</span>
+<span class="nv">IMDS</span><span class="o">=</span>http://169.254.169.254/latest
+<span class="nv">TOKEN</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span><span class="nv">$IMDS</span>/api/token<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-H<span class="w"> </span><span class="s2">&quot;X-aws-ec2-metadata-token-ttl-seconds: 300&quot;</span><span class="k">)</span>
+meta<span class="o">()</span><span class="w"> </span><span class="o">{</span><span class="w"> </span>curl<span class="w"> </span>-s<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;X-aws-ec2-metadata-token: </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span><span class="nv">$IMDS</span>/meta-data/<span class="nv">$1</span><span class="p">;</span><span class="w"> </span><span class="o">}</span>
+
+<span class="nv">INSTANCE_ID</span><span class="o">=</span><span class="k">$(</span>meta<span class="w"> </span>instance-id<span class="k">)</span>
+<span class="nv">REGION</span><span class="o">=</span><span class="k">$(</span>meta<span class="w"> </span>placement/region<span class="k">)</span>
+<span class="nv">NODE_NAME</span><span class="o">=</span><span class="k">$(</span>aws<span class="w"> </span>ec2<span class="w"> </span>describe-tags<span class="w"> </span>--region<span class="w"> </span><span class="nv">$REGION</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--filters<span class="w"> </span><span class="s2">&quot;Name=resource-id,Values=</span><span class="nv">$INSTANCE_ID</span><span class="s2">&quot;</span><span class="w"> </span><span class="s2">&quot;Name=key,Values=Name&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--query<span class="w"> </span><span class="s1">&#39;Tags[0].Value&#39;</span><span class="w"> </span>--output<span class="w"> </span>text<span class="k">)</span>
+
+hostnamectl<span class="w"> </span>set-hostname<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$NODE_NAME</span><span class="s2">&quot;</span>
+
+<span class="c1"># Part 3: mount shared filesystems, create users,</span>
+<span class="c1"># install the MUNGE key and slurm.conf</span>
+
+systemctl<span class="w"> </span>start<span class="w"> </span>slurmd
+scontrol<span class="w"> </span>update<span class="w"> </span><span class="nv">NodeName</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$NODE_NAME</span><span class="s2">&quot;</span><span class="w"> </span><span class="nv">NodeAddr</span><span class="o">=</span><span class="s2">&quot;</span><span class="k">$(</span>meta<span class="w"> </span>local-hostname<span class="k">)</span><span class="s2">&quot;</span>
+</code></pre></div>
+
+<p>The <code>aws ec2 describe-tags</code> call needs the worker's IAM role to allow
+<code>ec2:DescribeTags</code>.</p>
+<p>The last line runs on the worker, as root, and sends a request over the
+network to <code>slurmctld</code> on the controller. The request sets the
+<code>NodeAddr</code> that the Cloud Nodes section says the controller lacks, and
+from then on the controller can reach the worker's <code>slurmd</code> and send it
+jobs. <code>scontrol</code> on the worker finds the controller through the
+worker's copy of <code>slurm.conf</code>, and <code>slurmctld</code> trusts the request
+because the worker has the cluster's MUNGE key (MUNGE is the shared-key
+authentication service Slurm daemons use to trust each other). <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>
+covers the rest of the worker user data, including where those two
+files come from.</p>
+<h1 id="the-reaper">The Reaper</h1>
+<p>Slurm's power saving assumes a powered-off machine stays in the rack
+until Slurm turns the machine back on. On AWS, instances disappear and
+misbehave on their own: AWS reclaims spot instances, an API call in
+slurm_scaling.py fails partway through, or a worker boots and never
+registers. Each of these leaves Slurm's picture of the cluster out of
+step with what EC2 is running.</p>
+<p>The reaper is a Python script on the controller,
+<code>/usr/sbin/slurm_reaper.py</code>, which cron runs every 20 minutes, as root,
+from this line in <code>/etc/cron.d/slurm_reaper</code> on the controller:</p>
+<div class="highlight"><pre><span></span><code>*/20 * * * * root /usr/sbin/slurm_reaper.py
+</code></pre></div>
+
+<p>The reaper reads Slurm's node list with <code>scontrol show nodes</code> and EC2's
+instance list with a <code>describe_instances</code> call filtered on the
+Cluster tag, then matches the two lists by Name tag. The block below
+gives the reaper's logic in pseudocode, and <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> has the real script:</p>
+<div class="highlight"><pre><span></span><code>nodes = scontrol show nodes
+instances = running EC2 instances with tag Cluster=example
+for instance in instances:
+    node = the Slurm node named by the instance&#39;s Name tag
+    if there is no such node, or node is powered down:
+        terminate(instance)       # costs money, does no work
+for node in nodes:
+    if node is down and no instance has its name:
+        scontrol update: reset node to powered down
+</code></pre></div>
+
+<p>The two loops cover the two kinds of drift. An instance with no working
+Slurm node behind it is wasted money. A Slurm node marked down with no
+instance behind it is lost capacity, because the controller will not
+schedule jobs onto a down node until someone resets it. Without the
+reaper, both kinds of drift pile up, and over a few weeks partitions
+lose nodes and the AWS bill grows.</p>
+<h1 id="the-lifecycle-of-a-job">The Lifecycle of a Job</h1>
+<p>The sequence diagram below follows one job from <code>sbatch</code> to
+termination:</p>
+<p><img alt="A sequence diagram with five participants: the user, slurmctld on the controller, the controller scripts slurm_resume.sh, slurm_suspend.sh, and slurm_scaling.py, EC2, and the worker instance. The user runs sbatch. slurmctld runs ResumeProgram with a hostlist. The controller scripts call run_instances with a Name tag per node. EC2 boots the worker from the launch template. The worker user data reads the instance's Name tag, sets the hostname, and starts slurmd, then runs scontrol update to send slurmctld the worker's address. slurmctld starts the job on the worker, and the worker reports the job finished. After the node sits idle for SuspendTime seconds, slurmctld runs SuspendProgram, and the controller scripts call terminate_instances." src="/images/slurm-aws-job-lifecycle.svg"></p>
+<p>From one node's point of view, the same lifecycle is a set of states.
+The <code>sinfo</code> command shows them with a suffix on the state name: <code>~</code> for
+powered down, <code>#</code> for powering up, and <code>%</code> for powering down.</p>
+<p><img alt="A state diagram for one node. A powered-down node (idle~) moves to powering up (alloc#) when a job needs the node. Powering up moves to allocated when slurmd registers, or to down when there is no registration within ResumeTimeout. Allocated moves to idle when the job finishes, and idle moves back to allocated for the next job. Idle moves to powering down (idle%) after SuspendTime, and powering down moves to powered down after SuspendTimeout. The reaper resets a down node to powered down." src="/images/slurm-aws-node-states.svg"></p>
+<h1 id="timeouts">Timeouts</h1>
+<p>Three settings control the timing:</p>
+<ul>
+<li><code>SuspendTime=300</code>: a node idle for five minutes gets terminated. A shorter time saves money between jobs; a longer time saves boot time when jobs arrive in waves.</li>
+<li><code>SuspendTimeout=60</code>: after running slurm_suspend.sh, the controller waits a minute before treating the node as powered off and available to resume.</li>
+<li><code>ResumeTimeout=900</code>: a resumed node has 15 minutes to register. EC2 needs a minute or two to start an instance, and the worker user data needs several more to mount filesystems and start <code>slurmd</code>.</li>
+</ul>
+<p>If a node does not register within <code>ResumeTimeout</code>, the controller
+marks the node down and requeues the job, which then waits for another
+node. A <code>ResumeTimeout</code> that is too short turns every slow boot into a
+down node for the reaper to clean up.</p>
+<p><code>SuspendExcParts=debug</code> keeps the <code>debug</code> partition from ever powering
+down. The <code>debug</code> partition's one node is the controller itself, an
+ordinary node with a fixed address and no <code>CLOUD</code> state, and without
+the exclusion <code>slurmctld</code> would run slurm_suspend.sh on the controller's
+own node name.</p>
+<h1 id="next-up">Next Up</h1>
+<p><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> covers storage: the login node
+where users submit jobs, the shared and scratch filesystems
+that the workers mount, and how data gets from S3 to the workers.</p>
+<h1 id="references">References</h1>
+<ul>
+<li><a href="https://slurm.schedmd.com/power_save.html">Slurm Power Saving Guide</a></li>
+<li><a href="https://slurm.schedmd.com/slurm.conf.html">slurm.conf man page</a></li>
+<li><a href="https://slurm.schedmd.com/scontrol.html">scontrol man page</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RunInstances.html">EC2 RunInstances API</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-spot-instances.html">EC2 spot instances</a></li>
+</ul></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/python.html">python</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/bash.html">bash</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+  	            	</article>
+  	            	<article>
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Two Burp Suite Extensions Worth Installing: JWT Editor and Hackvertor
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2023-06-04T20:30:00-07:00" pubdate>Sunday 06/04/2023</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/security.html">Security</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/two-burp-suite-extensions-worth-installing-jwt-editor-and-hackvertor.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><p>Short post, high signal-to-noise. If you're using
+<a href="https://charlesreid1.com/wiki/Burp_Suite">Burp Suite</a> for web security
+testing, there are two extensions we install on every fresh Burp
+installation before doing anything else. Both are free, both are in the
+official BApp Store, both take about thirty seconds to install, and both
+will save you hours the first time you need them.</p>
 <p>Wiki reference:
-<a href="https://charlesreid1.com/wiki/SQL_Injection/UNION_Attack">SQL Injection/UNION Attack</a>.</p>
-<h2 id="the-idea">The Idea</h2>
-<p>Say a page runs</p>
-<div class="highlight"><pre><span></span><code>SELECT name, description FROM products WHERE category = &#39;Gifts&#39;
-</code></pre></div>
-
-<p>The columns you can see in the response are <code>name</code> and <code>description</code>,
-because that is what the query is selecting. UNION lets you attach a
-second <code>SELECT</code> to the query whose results get returned alongside the
-first. If we inject</p>
-<div class="highlight"><pre><span></span><code>&#39; UNION SELECT username, password FROM users--
-</code></pre></div>
-
-<p>the query becomes</p>
-<div class="highlight"><pre><span></span><code>SELECT name, description FROM products WHERE category = &#39;&#39;
-UNION SELECT username, password FROM users--&#39;
-</code></pre></div>
-
-<p>and the page renders product names, product descriptions, usernames,
-and passwords, all in the same result set.</p>
-<p>Simple enough in principle. The devil is in getting the UNION to actually
-be valid SQL.</p>
-<h2 id="two-requirements-for-a-valid-union">Two Requirements for a Valid UNION</h2>
-<p>SQL is picky about UNIONs. The two SELECTs on either side of the UNION
-have to agree on:</p>
+<a href="https://charlesreid1.com/wiki/Burp_Suite/Extensions">Burp Suite/Extensions</a>.</p>
+<h2 id="how-to-install-bapp-store-extensions">How To Install BApp Store Extensions</h2>
+<p>For anyone who hasn't installed a Burp extension before:</p>
 <ol>
-<li><strong>The number of columns.</strong> If the first query returns 2 columns, your
-   injected SELECT also has to return exactly 2 columns.</li>
-<li><strong>The data types of the columns.</strong> In practice, this means "the column
-   you want to display text from has to line up with a column position
-   that the outer query returned as text-compatible."</li>
+<li>In Burp, go to Extensions → BApp Store</li>
+<li>Search for the extension name</li>
+<li>Click "Install"</li>
+<li>Wait for it to appear in the Installed tab</li>
 </ol>
-<p>Most of the work of pulling off a UNION attack is figuring these two
-things out from the outside.</p>
-<h2 id="finding-the-column-count">Finding the Column Count</h2>
-<p>Two techniques.</p>
-<p><strong>Technique 1: <code>ORDER BY</code> bumping.</strong> Send</p>
-<div class="highlight"><pre><span></span><code>&#39; ORDER BY 1--
-&#39; ORDER BY 2--
-&#39; ORDER BY 3--
-&#39; ORDER BY 4--
-</code></pre></div>
-
-<p>and so on. <code>ORDER BY N</code> tells the database to sort by column N. If N
-exceeds the actual column count, you get a SQL error. So you increment
-until the error appears - the last value that <em>didn't</em> error is the
-column count.</p>
-<p><strong>Technique 2: <code>UNION SELECT NULL</code> bumping.</strong> Send</p>
-<div class="highlight"><pre><span></span><code>&#39; UNION SELECT NULL--
-&#39; UNION SELECT NULL, NULL--
-&#39; UNION SELECT NULL, NULL, NULL--
-</code></pre></div>
-
-<p>and so on. NULLs are type-compatible with anything, so the only thing
-that will make the UNION fail is a column count mismatch. When the query
-stops erroring, you have found the column count.</p>
-<p><code>ORDER BY</code> is usually faster because you can binary-search it.
-<code>UNION SELECT NULL</code> is the fallback when the target database is picky
-about <code>ORDER BY</code> in weird ways.</p>
-<h2 id="finding-a-text-compatible-column">Finding a Text-Compatible Column</h2>
-<p>Once you know the column count, you need a column whose position will
-render as text in the response. If the outer query returns 3 columns and
-only one of them shows up in the rendered page, you want to know which
-one.</p>
-<p>Send</p>
-<div class="highlight"><pre><span></span><code>&#39; UNION SELECT &#39;a&#39;, NULL, NULL--
-&#39; UNION SELECT NULL, &#39;a&#39;, NULL--
-&#39; UNION SELECT NULL, NULL, &#39;a&#39;--
-</code></pre></div>
-
-<p>Whichever variant makes the letter <code>a</code> show up on the rendered page is
-your target column position. If the database complains about <code>'a'</code> being
-the wrong type for that position, that column is not text-compatible and
-you have to move on to the next one.</p>
-<h2 id="putting-it-together">Putting It Together</h2>
-<p>Now you have a column count and a text-compatible position. Say the count
-is 3 and position 2 is text-compatible. Then</p>
-<div class="highlight"><pre><span></span><code>&#39; UNION SELECT NULL, username, NULL FROM users--
-</code></pre></div>
-
-<p>dumps every username, and</p>
-<div class="highlight"><pre><span></span><code>&#39; UNION SELECT NULL, password, NULL FROM users--
-</code></pre></div>
-
-<p>dumps every password.</p>
-<p>You can also concatenate multiple values into a single column, which is
-useful when only one column position is text-compatible. Depending on the
-database:</p>
+<p>You can also install manually from a JAR file: Extensions → BApp Store →
+Manual install at the bottom, pick the file, click Open.</p>
+<h2 id="extension-1-jwt-editor">Extension 1: JWT Editor</h2>
+<p><a href="https://portswigger.net/bappstore/26aaa5ded2f74beea19e2ed8345a93dd">JWT Editor on the BApp Store</a></p>
+<p>JWT Editor lets you view and edit the contents of JSON Web Tokens
+in-flight. If a request contains a JWT in an <code>Authorization: Bearer ...</code>
+header or a cookie, JWT Editor gives you a tab that shows the decoded
+header and payload, lets you edit either one, and re-encodes and re-signs
+the token on the way out.</p>
+<p>Why it matters: JWTs are opaque strings of base64 to the naked eye. If
+you want to test what happens when the <code>role</code> claim in the payload
+changes from <code>user</code> to <code>admin</code>, or what the server does when you swap
+the signing algorithm from <code>RS256</code> to <code>none</code>, JWT Editor is the tool.</p>
+<p>Without it: you're manually base64-decoding, editing JSON in a text
+editor, base64-encoding, and pasting the result back into the request.
+Every time. For every request.</p>
+<p>With it: you edit the JSON in a form, and Burp handles the rest.</p>
+<h2 id="extension-2-hackvertor">Extension 2: Hackvertor</h2>
+<p><a href="https://portswigger.net/bappstore/65033cbd2c344fbabe57ac060b5dd100">Hackvertor on the BApp Store</a></p>
+<p>Hackvertor is a tag-based conversion tool. You write tags in your request
+payloads that get expanded before the request goes out - things like
+URL-encode this, base64-encode that, MD5-hash the other thing, ROT13
+the result, and so on. Tags can be nested and chained.</p>
+<p>The killer feature is bypassing weak Web Application Firewalls. Many WAFs
+look for specific attack patterns - the literal string <code>UNION SELECT</code>,
+for example, or the literal string <code>&lt;script&gt;</code>. Hackvertor lets you write
+your payload once, then wrap it in a chain of encoding tags that produces
+a request the WAF doesn't recognize but the target application still
+parses correctly.</p>
+<p>If you're doing any serious SQL injection or XSS testing against
+real-world targets, Hackvertor turns "the WAF blocked me" into "the WAF
+blocked one shape of my payload."</p>
+<h2 id="other-extensions-worth-knowing-about">Other Extensions Worth Knowing About</h2>
+<p>We won't cover them here, but a few more from the BApp Store that come
+up regularly:</p>
 <ul>
-<li>Oracle: <code>||</code> concatenation - <code>' UNION SELECT NULL, username || '~' || password, NULL FROM users--</code></li>
-<li>MySQL: <code>CONCAT()</code> or space-separated string literals</li>
-<li>Microsoft SQL Server: <code>+</code> concatenation</li>
+<li><strong>Autorize</strong> - automated access control testing</li>
+<li><strong>Turbo Intruder</strong> - much faster than the built-in Intruder for
+  high-request-count attacks</li>
+<li><strong>Logger++</strong> - richer request logging than the built-in HTTP history</li>
 </ul>
-<h2 id="finding-interesting-tables">Finding Interesting Tables</h2>
-<p>At this point you probably want to know which tables exist and what
-columns they have. Every major database exposes this through metadata
-tables. On most (Postgres, MySQL, Microsoft SQL Server):</p>
-<div class="highlight"><pre><span></span><code>&#39; UNION SELECT table_name, NULL FROM information_schema.tables--
-&#39; UNION SELECT column_name, NULL FROM information_schema.columns WHERE table_name = &#39;users&#39;--
+<p>Our full list, with notes on when each one matters, is on the
+<a href="https://charlesreid1.com/wiki/Burp_Suite/Extensions">Burp Suite/Extensions</a>
+wiki page.</p>
+<h2 id="references">References</h2>
+<ul>
+<li>Our wiki: <a href="https://charlesreid1.com/wiki/Burp_Suite/Extensions">Burp Suite/Extensions</a></li>
+<li><a href="https://portswigger.net/bappstore">Burp Suite BApp Store</a></li>
+</ul></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/security.html">security</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/burp-suite.html">burp suite</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/portswigger.html">portswigger</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/web-security.html">web security</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/pentesting.html">pentesting</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+  	            	</article>
+  	            	<article>
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Blind SQL Injection with Conditional Errors (and Oracle's `dual` Table)
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2023-05-22T21:00:00-07:00" pubdate>Monday 05/22/2023</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/security.html">Security</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/blind-sql-injection-with-conditional-errors-and-oracles-dual-table.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><p>Part 5 of our
+<a href="working-through-the-portswigger-web-security-academy.html">PortSwigger Web Security Academy series</a>.
+This is the meaty one. We already covered
+<a href="blind-sql-injection-with-conditional-responses.html">blind SQLi with conditional responses</a>,
+where the page renders differently depending on the truth of an injected
+boolean. This post covers what to do when the page <em>doesn't</em> render
+differently - but you can still smuggle information out by deliberately
+causing SQL errors.</p>
+<p>The example is PortSwigger's Lab 12, which is Oracle-flavored. Full notes:
+<a href="https://charlesreid1.com/wiki/SQL_Injection/Blind">SQL Injection/Blind</a>.</p>
+<h2 id="the-six-steps">The Six Steps</h2>
+<p>The full attack has six steps:</p>
+<ol>
+<li>Prove the parameter is injectable</li>
+<li>Fingerprint the database</li>
+<li>Confirm a <code>users</code> table exists</li>
+<li>Confirm the <code>administrator</code> user exists</li>
+<li>Find the password length</li>
+<li>Extract the password one character at a time</li>
+</ol>
+<p>Every step builds on the previous one. This is the shape of most serious
+SQLi attacks - you don't get from "the parameter looks funny" to "here is
+the admin password" in a single request.</p>
+<h2 id="step-1-prove-injectability">Step 1: Prove Injectability</h2>
+<p>Start with an injection that would be a valid SQL fragment if pasted into
+a query, using SQL string concatenation:</p>
+<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39;) || &#39;
 </code></pre></div>
 
-<p>Oracle uses <code>all_tables</code> and <code>all_tab_columns</code> instead of
-<code>information_schema</code>, because Oracle is Oracle.</p>
+<p>This is well-formatted SQL. It should not error. But the server returns
+a 500.</p>
+<p>Why? Because on Oracle, <code>SELECT</code> statements <em>require</em> a <code>FROM</code> clause.
+Oracle has a built-in single-row single-column table called <code>dual</code> that
+exists specifically for <code>SELECT</code>s that don't have a real table to draw
+from. Try:</p>
+<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39; from dual) || &#39;
+</code></pre></div>
+
+<p>That returns 200. Well-formatted. Now confirm it wasn't a fluke:</p>
+<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39; from dualoiweuroqiurepoiquwer) || &#39;
+</code></pre></div>
+
+<p>That returns 500, because there is no such table. Two data points - one
+using a real Oracle table, one using a garbage table - confirms both that
+the parameter is injectable and that the database is Oracle.</p>
+<p>That is the <em>fingerprint</em>. Every major database has one or two quirks
+like this that betray it. Oracle's is <code>dual</code> + the <code>FROM</code>-required rule.</p>
+<h2 id="step-2-confirm-the-users-table-exists">Step 2: Confirm the <code>users</code> Table Exists</h2>
+<p>Now that we know the database is Oracle, we can start reconnaissance:</p>
+<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39; from users) || &#39;
+</code></pre></div>
+
+<p>If <code>users</code> exists, this should return 200 - but it may return 500 anyway,
+because the subquery might return multiple rows and the outer query
+expected a scalar. Add a row limiter:</p>
+<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39; from users where rownum = 1) || &#39;
+</code></pre></div>
+
+<ol>
+<li>The <code>users</code> table exists. <code>rownum</code> is another Oracle-ism - it's the
+one-indexed row number of the current result, and <code>rownum = 1</code> gives you
+exactly one row.</li>
+</ol>
+<h2 id="step-3-confirm-the-administrator-user-exists">Step 3: Confirm the <code>administrator</code> User Exists</h2>
+<p>Here is where things get interesting. Try:</p>
+<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39; from users where username=&#39;administrator&#39;) || &#39;
+</code></pre></div>
+
+<p>The problem: this returns 200 whether or not the administrator user
+exists. If there is no matching row, the subquery returns nothing (empty
+string), and the concatenation is still valid. We need a way to make the
+query error <em>only</em> when our condition is true.</p>
+<p>The trick is <code>CASE WHEN ... THEN TO_CHAR(1/0) ELSE '' END</code>. Divide by
+zero throws a runtime error, but only when the <code>WHEN</code> branch executes.
+Wrap it in a boolean:</p>
+<div class="highlight"><pre><span></span><code>&#39; || (select CASE WHEN (1=1) THEN TO_CHAR(1/0) ELSE &#39;&#39; END FROM dual) || &#39;
+</code></pre></div>
+
+<p>This returns 500, because <code>1=1</code> is true and we hit the divide-by-zero.</p>
+<div class="highlight"><pre><span></span><code>&#39; || (select CASE WHEN (1=0) THEN TO_CHAR(1/0) ELSE &#39;&#39; END FROM dual) || &#39;
+</code></pre></div>
+
+<p>This returns 200, because <code>1=0</code> is false and we take the <code>ELSE</code> branch.</p>
+<p>Now we have an oracle where <strong>500 means true</strong> and <strong>200 means false</strong>.
+Combine it with the users-table check:</p>
+<div class="highlight"><pre><span></span><code>&#39; || (select CASE WHEN (1=1) THEN TO_CHAR(1/0) ELSE &#39;&#39; END FROM users where username=&#39;administrator&#39;) || &#39;
+</code></pre></div>
+
+<p>The <code>FROM</code> clause is executed first. If the user exists, the <code>CASE</code>
+executes and we get 500. If the user doesn't exist, the <code>SELECT</code> returns
+no rows and no error fires - 200.</p>
+<p>500 confirms the administrator user exists.</p>
+<h2 id="step-4-find-the-password-length">Step 4: Find the Password Length</h2>
+<p>Same primitive, different condition:</p>
+<div class="highlight"><pre><span></span><code>&#39; || (select CASE WHEN (1=1) THEN TO_CHAR(1/0) ELSE &#39;&#39; END FROM users where username=&#39;administrator&#39; and LENGTH(password)&gt;1) || &#39;
+</code></pre></div>
+
+<p>500 if password length is greater than 1. 200 if not.</p>
+<p>Fire this at every integer from 1 to 50. The largest N that returns 500
+is the password length minus one (because when <code>LENGTH(password) &gt; N</code> is
+false, we get 200).</p>
+<p>For efficiency, use Burp Intruder:</p>
+<ul>
+<li>Send to Intruder</li>
+<li>Positions → Clear all positions, then mark the <code>1</code> as the payload</li>
+<li>Payloads → Numbers, sequential, 1 to 50, step 1</li>
+<li>Run</li>
+</ul>
+<p>At N = 20, response switches from 500 to 200. Password length is 20.</p>
+<h2 id="step-5-extract-the-password-character-by-character">Step 5: Extract the Password Character by Character</h2>
+<p>Same idea, one more condition wrapper:</p>
+<div class="highlight"><pre><span></span><code>&#39; || (select CASE WHEN (1=1) THEN TO_CHAR(1/0) ELSE &#39;&#39; END FROM users where username=&#39;administrator&#39; and SUBSTR(password,1,1)=&#39;a&#39;) || &#39;
+</code></pre></div>
+
+<p>500 if the first character of the password is <code>a</code>, 200 otherwise.</p>
+<p>Fire at all 36 alphanumeric characters. One returns 500. That's character
+1.</p>
+<p>Then character 2:</p>
+<div class="highlight"><pre><span></span><code>&#39; || ... and SUBSTR(password,2,1)=&#39;a&#39;) || &#39;
+</code></pre></div>
+
+<p>Then character 3. And so on. 20 characters, 36 letters each - 720
+requests total.</p>
+<h2 id="step-6-automate-with-cluster-bomb">Step 6: Automate With Cluster Bomb</h2>
+<p>Doing 720 requests one at a time is not fun. Burp Intruder's Cluster Bomb
+attack type is built for exactly this:</p>
+<ul>
+<li>Send to Intruder</li>
+<li>Positions → Mark the substring position (the <code>1</code> in <code>SUBSTR(password,1,1)</code>)
+  as payload 1</li>
+<li>Positions → Mark the guessed character (the <code>a</code>) as payload 2</li>
+<li>Attack type → Cluster bomb (runs every combination of payload 1 × payload 2)</li>
+<li>Payload 1 → Numbers 1 to 20, step 1</li>
+<li>Payload 2 → Brute forcer, alphabet <code>abcdefghijklmnopqrstuvwxyz0123456789</code>, min 1, max 1</li>
+<li>Filter results by response code 500</li>
+</ul>
+<p>You get exactly 20 hits, one per position. Read them off in order.
+Password extracted.</p>
+<h2 id="why-this-attack-is-worth-understanding">Why This Attack Is Worth Understanding</h2>
+<p>Every one of these tricks is small on its own. <code>dual</code>. <code>rownum</code>.
+<code>CASE WHEN ... TO_CHAR(1/0)</code>. <code>SUBSTR</code>. Combined, they let you exfiltrate
+an entire password from a database that isn't showing you anything.</p>
+<p>The 500-vs-200 oracle is the key move, and it generalizes. Anywhere the
+server does something you can observe based on a boolean you injected,
+you can build an oracle. Conditional errors are one instance. Time-based
+attacks (deliberately calling <code>pg_sleep()</code> or <code>WAITFOR DELAY</code>) are
+another. The plumbing changes, the shape is the same.</p>
 <h2 id="the-fix">The Fix</h2>
-<p>Same fix as every SQL injection: parameterized queries. The parameters
-never become part of the query syntax, so no <code>UNION</code>, no <code>--</code>, no <code>OR
-1=1</code> is going to change the shape of the query. It becomes data, not
-code.</p>
+<p>Parameterized queries. Same as every other post in this series. There is
+no clever mitigation for SQL injection that isn't "stop building queries
+with string concatenation."</p>
 <h2 id="references">References</h2>
 <ul>
-<li>Our wiki: <a href="https://charlesreid1.com/wiki/SQL_Injection/UNION_Attack">SQL Injection/UNION Attack</a></li>
-<li><a href="https://portswigger.net/web-security/sql-injection/union-attacks">PortSwigger UNION attacks</a></li>
-<li>Labs 3-6 in the PortSwigger SQL Injection Academy</li>
+<li>Our wiki: <a href="https://charlesreid1.com/wiki/SQL_Injection/Blind">SQL Injection/Blind</a></li>
+<li><a href="https://portswigger.net/web-security/sql-injection/blind/lab-conditional-errors">Lab 12 - Blind SQLi with conditional errors</a></li>
+<li><a href="https://portswigger.net/burp/documentation/desktop/tools/intruder">Burp Suite Intruder documentation</a></li>
 </ul></div>
 
     </div>
@@ -264,343 +855,13 @@ code.</p>
                     &nbsp;&nbsp;
                     <a href="https://charlesreid1.github.io/tag/sql-injection.html">sql injection</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/portswigger.html">portswigger</a>
+                    <a href="https://charlesreid1.github.io/tag/blind-sqli.html">blind sqli</a>
                     &nbsp;&nbsp;
                     <a href="https://charlesreid1.github.io/tag/burp-suite.html">burp suite</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/web-security.html">web security</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/pentesting.html">pentesting</a>
-                    &nbsp;&nbsp;
-        </div>
-
-    </div>
-</div>
-
-
-<div class="v200"></div>
-  	            	</article>
-  	            	<article>
-<header>
-<div class="row">
-
-
-    <div class="col-md-12">
-        <div class="headtext" style="text-align: center;">
-            <h1><b>
-                SQL Injection Fundamentals: Four Attack Shapes
-            </b></h1>
-        
-            <p class="lead">
-                Posted 
-                <time datetime="2023-05-21T14:00:00-07:00" pubdate>Sunday 05/21/2023</time>
-                in 
-                <a href="https://charlesreid1.github.io/category/security.html">Security</a>
-                </p>
-            <p>
-            <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/sql-injection-fundamentals-four-attack-shapes.html">permalink</a>
-            </span>
-            </p>
-        </div>
-
-    </div>
-
-</div>
-</header>
-
-
-<div class="v50"></div>
-
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="entry-content"><p>This is part 2 of our series on working through the
-<a href="working-through-the-portswigger-web-security-academy.html">PortSwigger Web Security Academy</a>.
-This one covers SQL injection at a bird's-eye view - the four main attack
-shapes that show up over and over, with the smallest possible example of
-each. Later posts will drill into specific attack types.</p>
-<p>Full notes on our wiki:
-<a href="https://charlesreid1.com/wiki/SQL_Injection">SQL Injection</a>.</p>
-<h2 id="what-sql-injection-is">What SQL Injection Is</h2>
-<p>SQL injection is a web security bug that lets attackers execute their own
-SQL against your database, by taking advantage of user inputs that are
-not sanitized before being pasted into a SQL query.</p>
-<p>The reason it is worth caring about is impact vs. effort. SQL injection
-is one of the highest-impact web vulnerabilities (attacker can potentially
-read or modify anything in the database), and one of the lowest-effort
-to actually pull off. That combination is why it has been in the
-<a href="https://charlesreid1.com/wiki/OWASP">OWASP Top 10</a> since forever.</p>
-<h2 id="the-four-shapes">The Four Shapes</h2>
-<p>Our notes group SQL injection into four attack shapes:</p>
-<ol>
-<li>Retrieving hidden data</li>
-<li>Subverting application logic</li>
-<li>UNION attacks</li>
-<li>Blind SQL injection</li>
-</ol>
-<p>The rest of this post walks through the smallest example of each.</p>
-<h2 id="shape-1-retrieving-hidden-data">Shape 1: Retrieving Hidden Data</h2>
-<p>Suppose a shopping site has this URL for showing product listings:</p>
-<div class="highlight"><pre><span></span><code>https://insecure-website.com/products?category=Gifts
-</code></pre></div>
-
-<p>Behind the scenes, that URL runs this SQL query:</p>
-<div class="highlight"><pre><span></span><code>SELECT * FROM products WHERE category = &#39;Gifts&#39; AND released = 1
-</code></pre></div>
-
-<p>The <code>released = 1</code> clause hides unreleased products from the public. If
-the <code>category</code> parameter is not sanitized, we can smuggle in SQL that
-comments out the rest of the query:</p>
-<div class="highlight"><pre><span></span><code>https://insecure-website.com/products?category=Gifts&#39;--
-</code></pre></div>
-
-<p>The <code>--</code> starts a SQL comment. Everything after it is ignored, including
-the <code>AND released = 1</code> check. Result: all products, including
-unreleased ones, get returned.</p>
-<p>Same trick with an unconditional truthy clause:</p>
-<div class="highlight"><pre><span></span><code>https://insecure-website.com/products?category=Gifts&#39;+OR+1=1--
-</code></pre></div>
-
-<h2 id="shape-2-subverting-application-logic">Shape 2: Subverting Application Logic</h2>
-<p>Same idea, applied to authentication. If a login form runs</p>
-<div class="highlight"><pre><span></span><code>SELECT * FROM users WHERE username = &#39;user&#39; AND password = &#39;nopass&#39;
-</code></pre></div>
-
-<p>and doesn't sanitize the username field, you can log in as anyone by
-supplying the username:</p>
-<div class="highlight"><pre><span></span><code>administrator&#39;--
-</code></pre></div>
-
-<p>Everything after the <code>--</code> (including the entire password check) becomes
-a comment. The query returns the administrator row. You are logged in.</p>
-<p>You have to guess the username - <code>admin</code>, <code>administrator</code>, <code>root</code>,
-<code>superuser</code> - so this is not a one-shot attack, but it is not a hard
-attack either. If you see a login page throwing internal server errors
-when you put a single quote in the username field, that is your signal.</p>
-<h2 id="shape-3-union-attacks">Shape 3: UNION Attacks</h2>
-<p>UNION attacks use SQL's <code>UNION</code> operator to piggyback data from other
-tables into the results of the original query. If a shopping site runs</p>
-<div class="highlight"><pre><span></span><code>SELECT name, description FROM products WHERE category = &#39;Gifts&#39;
-</code></pre></div>
-
-<p>and the <code>category</code> parameter is injectable, we can attach a UNION:</p>
-<div class="highlight"><pre><span></span><code>&#39; UNION SELECT username, password FROM users--
-</code></pre></div>
-
-<p>The final query becomes</p>
-<div class="highlight"><pre><span></span><code>SELECT name, description FROM products WHERE category = &#39;&#39;
-UNION SELECT username, password FROM users--&#39;
-</code></pre></div>
-
-<p>which returns product listings and every username/password pair. Whatever
-UI was going to display product name and description now also displays
-usernames and passwords.</p>
-<p>The oversimplified version above works out cleanly, but in practice you
-need to figure out the column count of the outer query first, then make
-sure the columns you union in are type-compatible. We covered that in
-<a href="sql-injection-union-attacks.html">the next post</a>.</p>
-<h2 id="shape-4-blind-sql-injection">Shape 4: Blind SQL Injection</h2>
-<p>Blind SQLi is what you do when the application is vulnerable but the
-query results don't come back to you in the HTTP response. Cookie tracking
-IDs are the classic example - the ID gets fed to a SQL query on every
-request, but the query result is never rendered on the page.</p>
-<p>Even without seeing the result directly, you can often <em>infer</em> it from
-how the page behaves. Ship one of these two requests:</p>
-<div class="highlight"><pre><span></span><code>xyz&#39; AND &#39;1&#39;=&#39;1
-xyz&#39; AND &#39;1&#39;=&#39;2
-</code></pre></div>
-
-<p>If the page renders differently in the two cases (say, one shows a
-"Welcome back" banner and the other doesn't), congratulations, you have
-a boolean oracle. Now you can ask the database yes/no questions and get
-answers via page behavior. Wrap the boolean around anything you want to
-know:</p>
-<div class="highlight"><pre><span></span><code>xyz&#39; AND SUBSTRING((SELECT Password FROM Users WHERE Username = &#39;Administrator&#39;), 1, 1) &gt; &#39;m
-</code></pre></div>
-
-<p>That request returns "Welcome back" if the first character of the
-administrator's password is greater than <code>m</code>, and doesn't otherwise. Do
-that in a binary search per character, and you have the whole password.</p>
-<p>Blind SQLi comes in a few flavors - conditional responses (above),
-conditional errors, and time-based. We cover the first two in
-<a href="blind-sql-injection-with-conditional-responses.html">the next</a>
-<a href="blind-sql-injection-with-conditional-errors.html">couple</a> of posts.</p>
-<h2 id="what-ties-them-together">What Ties Them Together</h2>
-<p>Every one of these attacks is a variation on the same theme: a user input
-is being pasted directly into a SQL query, and the attacker can supply
-SQL syntax that changes the meaning of the query. The fix is the same in
-every case: parameterized queries. Not string concatenation. Not escaping.
-Parameterized queries.</p>
-<h2 id="references">References</h2>
-<ul>
-<li>Our wiki: <a href="https://charlesreid1.com/wiki/SQL_Injection">SQL Injection</a></li>
-<li><a href="https://portswigger.net/web-security/sql-injection/cheat-sheet">PortSwigger SQL Injection cheat sheet</a></li>
-<li><a href="https://portswigger.net/web-security/sql-injection">Web Security Academy - SQL Injection</a></li>
-</ul></div>
-
-    </div>
-</div>
-
-<div class="v20"></div>
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="tags">
-            <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/security.html">security</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/sql-injection.html">sql injection</a>
                     &nbsp;&nbsp;
                     <a href="https://charlesreid1.github.io/tag/portswigger.html">portswigger</a>
                     &nbsp;&nbsp;
                     <a href="https://charlesreid1.github.io/tag/web-security.html">web security</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/owasp.html">owasp</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/pentesting.html">pentesting</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/burp-suite.html">burp suite</a>
-                    &nbsp;&nbsp;
-        </div>
-
-    </div>
-</div>
-
-
-<div class="v200"></div>
-  	            	</article>
-  	            	<article>
-<header>
-<div class="row">
-
-
-    <div class="col-md-12">
-        <div class="headtext" style="text-align: center;">
-            <h1><b>
-                Working Through the PortSwigger Web Security Academy
-            </b></h1>
-        
-            <p class="lead">
-                Posted 
-                <time datetime="2023-05-20T20:00:00-07:00" pubdate>Saturday 05/20/2023</time>
-                in 
-                <a href="https://charlesreid1.github.io/category/security.html">Security</a>
-                </p>
-            <p>
-            <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/working-through-the-portswigger-web-security-academy.html">permalink</a>
-            </span>
-            </p>
-        </div>
-
-    </div>
-
-</div>
-</header>
-
-
-<div class="v50"></div>
-
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="entry-content"><p>This post is part 1 of a series. We spent a chunk of May and June 2023
-working through the <a href="https://portswigger.net/web-security">PortSwigger Web Security Academy</a>
-labs, mostly the SQL injection track, and taking notes on our wiki as we
-went. This post is the setup - what the Academy is, why we picked it, and
-how it fits together. The posts that follow will cover the specific
-techniques.</p>
-<h2 id="what-the-academy-is">What the Academy Is</h2>
-<p>PortSwigger makes <a href="https://charlesreid1.com/wiki/Burp_Suite">Burp Suite</a>,
-which is the standard tool for web application security testing. They also
-run a free online academy at
-<a href="https://portswigger.net/web-security">portswigger.net/web-security</a>, which
-consists of written lessons plus hands-on labs. The labs are hosted for
-you - you get a URL, you attack the app running at that URL, and the
-Academy tracks whether you succeeded.</p>
-<p>The labs are organized roughly by the
-<a href="https://charlesreid1.com/wiki/OWASP">OWASP Top 10</a>, which is the standard
-catalog of web application vulnerability categories. SQL injection, XSS,
-XXE, access control issues, authentication bugs, and so on.</p>
-<p>The reason to pick this Academy over the other options is that the labs
-are <em>real vulnerable web apps</em>, not multiple-choice questions. You are
-using actual Burp Suite against actual HTTP requests. When you finish a
-lab, you have practiced the thing, not read about the thing.</p>
-<h2 id="our-setup">Our Setup</h2>
-<p>The setup is not complicated:</p>
-<ul>
-<li><a href="https://portswigger.net/burp/communitydownload">Burp Suite Community Edition</a>
-  (free, sufficient for most labs, painful for a few of the automation-heavy
-  ones)</li>
-<li>A <a href="https://portswigger.net">PortSwigger account</a> (also free)</li>
-<li>A browser configured to proxy through Burp on port 8080</li>
-<li>A wiki page to take notes on, so you remember what you learned a week
-  later</li>
-</ul>
-<p>That last one is the whole point. The Academy is good, but if you finish
-a lab and move on without writing anything down, you will forget the
-technique inside a month. Writing up each lab in your own words - the
-setup, the attack, the trick that made it work - is what turns lab
-practice into retained knowledge.</p>
-<h2 id="the-owasp-top-10-as-a-scaffold">The OWASP Top 10 as a Scaffold</h2>
-<p>We use <a href="https://charlesreid1.com/wiki/OWASP">OWASP Top 10</a> as the
-organizing scaffold for our security notes on the wiki. It is not the only
-way to slice web security, but it is the way that most people talk about
-web security, and it is what you'll see referenced in bug bounty programs
-and pentest reports. Learning to recognize each category is a solid
-foundation.</p>
-<p>The list has changed over the years - the 2021 version reorganized things
-significantly - but the SQL injection, XSS, and XXE categories that we
-focus on in this series have been fixtures since the beginning.</p>
-<h2 id="what-this-series-will-cover">What This Series Will Cover</h2>
-<p>Rough plan for the next few posts:</p>
-<ul>
-<li>SQL injection fundamentals - the four attack shapes that cover most
-  cases</li>
-<li>UNION attacks specifically, and how to use them to dump data from
-  tables you don't have direct access to</li>
-<li>Blind SQL injection with conditional responses - inferring data from
-  page behavior</li>
-<li>Blind SQL injection with conditional errors - the more advanced
-  Oracle-flavored variant</li>
-<li>A short post on two Burp Suite extensions that are worth installing
-  before you start</li>
-</ul>
-<p>Everything is grounded in a specific PortSwigger lab. Everything has a
-corresponding page on our
-<a href="https://charlesreid1.com/wiki/Category:Security">wiki</a>. If the summary
-here is not enough detail, the wiki page is the deep version.</p>
-<h2 id="references">References</h2>
-<ul>
-<li><a href="https://portswigger.net/web-security">Web Security Academy</a></li>
-<li>Our wiki notes: <a href="https://charlesreid1.com/wiki/Burp_Suite">Burp Suite</a>,
-  <a href="https://charlesreid1.com/wiki/SQL_Injection">SQL Injection</a>,
-  <a href="https://charlesreid1.com/wiki/OWASP">OWASP</a></li>
-</ul></div>
-
-    </div>
-</div>
-
-<div class="v20"></div>
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="tags">
-            <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/security.html">security</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/web-security.html">web security</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/portswigger.html">portswigger</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/burp-suite.html">burp suite</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/owasp.html">owasp</a>
                     &nbsp;&nbsp;
                     <a href="https://charlesreid1.github.io/tag/pentesting.html">pentesting</a>
                     &nbsp;&nbsp;
@@ -647,9 +908,6 @@ here is not enough detail, the wiki page is the deep version.</p>
 
             <h2>December 2026</h2>
 
-            <p class="archive">
-            <a href="https://charlesreid1.github.io/advent-of-code-2026-day-4-stones.html">Advent of Code 2026: Day 4: Stones</a>
-            </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/advent-of-code-2026-day-3-stones.html">Advent of Code 2026: Day 3: Stones</a>
             </p>
@@ -750,6 +1008,41 @@ here is not enough detail, the wiki page is the deep version.</p>
             </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/project-euler-60-finding-five-primes-that-concatenate-to-primes.html">Project Euler 60: Finding Five Primes That Concatenate to Primes</a>
+            </p>
+
+        </div>
+
+        <div class="v20"></div>
+
+
+        <div class="well">
+
+            <h2>November 2024</h2>
+
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Slurm on AWS: Part 5: Partitions, Instance Types, and Node Pools</a>
+            </p>
+
+        </div>
+
+        <div class="v20"></div>
+
+
+        <div class="well">
+
+            <h2>October 2024</h2>
+
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Slurm on AWS: Part 4: The Scaling Scripts</a>
+            </p>
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Slurm on AWS: Part 3: Controllers and Workers</a>
+            </p>
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Slurm on AWS: Part 2: Storage</a>
+            </p>
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Slurm on AWS: Part 1: Faking a Data Center</a>
             </p>
 
         </div>

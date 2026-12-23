@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+        <title>charlesreid1</title>
+        <meta charset="utf-8" />
+
+        <!--
+        CSS styles
+        -->
+        <link href="https://charlesreid1.github.io/theme/css/bootstrap.css"       rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/slate.css"              rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/font-awesome.css"       rel="stylesheet" type="text/css"/>
+        <link href="https://charlesreid1.github.io/theme/css/pygment-solarized.css"  rel="stylesheet" type="text/css"/>
+
+        <!--
+        my CSS styles
+        -->
+        <link href="https://charlesreid1.github.io/theme/css/main.css"            rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/dox.css"             rel="stylesheet" type="text/css">
+
+
+        <!--
+        include Angular first
+        -->
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/angular-1.3.15.js"></script>
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/skrollr-0.6.29.js"></script>
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/d3-3.5.5.js"></script>
+
+        <!--
+        this seems like a bad idea.
+        but if I don't put jquery first, I get errors about unrecognized $s.
+        -->
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+
+</head>
+<body id="index">
+<nav class="navbar navbar-default">
+    <div class="container-fluid">
+        <div class="navbar-header">
+            <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#myNavbar">
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span> 
+            </button>
+            <a href="https://charlesreid1.github.io" class="navbar-brand">charlesreid1.github.io</a>
+        </div>
+        <div>
+            <div class="collapse navbar-collapse" id="myNavbar">
+                <ul class="nav navbar-nav">
+
+                    <li>
+                        <a href="https://charlesreid1.com/wiki">Wiki</a>
+                    </li>
+                    <li>
+                        <a href="https://git.charlesreid1.com/explore">Git</a>
+                    </li>
+                    <li>
+                        <a href="http://spotify.charlesreid1.com">Music</a>
+                    </li>
+                    <li>
+                        <a href="https://charlesreid1.com/life">Life</a>
+                    </li>
+                    <li>
+                        <a href="https://charlesreid1.github.io">Blog</a>
+                    </li>
+
+                </ul>
+            </div>
+        </div>
+    </div>
+</nav>
+
+
+
+<div class="container">
+
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Slurm on AWS: Part 2: Storage
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2024-10-14T12:00:00-07:00" pubdate>Monday 10/14/2024</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#login-node">Login Node</a></li>
+<li><a href="#shared-filesystem">Shared Filesystem</a></li>
+<li><a href="#scratch-filesystem">Scratch Filesystem</a></li>
+<li><a href="#data-in-s3">Data in S3</a></li>
+<li><a href="#worker-disks">Worker Disks</a></li>
+<li><a href="#mounts-on-each-machine">Mounts on Each Machine</a></li>
+<li><a href="#next-up">Next Up</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the second post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done.</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li>Part 2 (this post) - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> - the scripts that glue Slurm to the EC2 API</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> - the cluster itself: partitions, instance types, and node pools</li>
+</ul>
+<p>Workers that come and go make storage harder than in a server room. A
+job runs on a worker that did not exist when the user submitted the
+job, and the worker's disks vanish a few minutes after the job ends.
+This post covers where users work, where job files live, and how data
+gets from S3 to the workers.</p>
+<h1 id="login-node">Login Node</h1>
+<p>A cluster in a server room usually has a login node: a machine where
+users log in, edit files, and submit jobs with <code>sbatch</code>, and which never
+runs batch jobs itself. The login node and the compute nodes share a
+filesystem, so a file a user writes on the login node is the same file
+a job reads on a compute node.</p>
+<p>A cluster on AWS needs the same arrangement: some machine that users
+can log in to, which mounts the cluster's shared filesystem and can run
+<code>sbatch</code>. The login machine can be a small instance used only to submit
+jobs, a large instance that several users share as a workstation for
+writing and testing code, or a group of always-on instances. The login
+machine can also sit behind something more advanced, such as a
+web-based service where users submit Slurm jobs from a browser, or a
+custom job submission API that other programs call. Each login machine
+has two requirements:</p>
+<ul>
+<li>the same shared filesystem the workers mount, at the same paths</li>
+<li>Slurm's commands, plus enough configuration for <code>sbatch</code> to reach <code>slurmctld</code> on the controller (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>)</li>
+</ul>
+<p>A login node runs no <code>slurmd</code> and never appears in Slurm's node list.</p>
+<h1 id="shared-filesystem">Shared Filesystem</h1>
+<p>A Slurm cluster needs one filesystem that the login node and every
+worker mount at the same path. In this post, the shared filesystem is
+mounted at <code>/shared</code>. On AWS, EFS (Elastic File System) is a managed
+NFS server that any instance in the same network can mount. Users' home
+directories can live on the shared filesystem, but Slurm does not
+require home directories there: any shared directory works.</p>
+<p>The workers need the shared filesystem because of how Slurm runs a
+batch job. When a user runs <code>sbatch job.sh</code> in <code>/shared/alice/project</code>
+on the login node, <code>sbatch</code> sends the job script to <code>slurmctld</code> and
+records the directory the user submitted from. <code>slurmd</code> on the worker
+starts the job in <code>/shared/alice/project</code>, so every relative path in
+the job script points into that directory on the worker, and the job's
+output file, <code>slurm-&lt;job id&gt;.out</code>, lands in that directory too. The
+user reads the output on the login node, through the same filesystem.</p>
+<p>A job submitted from a directory that exists only on the login node
+goes wrong. The worker cannot enter the submit directory, so Slurm runs
+the job in <code>/tmp</code> on the worker, the output file has no directory to
+land in, and relative paths in the job script point at nothing.</p>
+<p>The controller does not need the shared filesystem for jobs, because
+<code>sbatch</code> hands the job script to <code>slurmctld</code> and the controller never
+reads job files. A cluster can still keep the controller's state
+directory on the shared filesystem, so a replacement controller can
+pick up the job queue (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>), and in that case the controller mounts
+the shared filesystem too.</p>
+<p>NFS records each file's owner as a numeric user ID. A user needs the
+same numeric user ID on every machine that mounts the shared
+filesystem, or the user's jobs cannot read the user's own files; <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>
+covers keeping the IDs in step.</p>
+<h1 id="scratch-filesystem">Scratch Filesystem</h1>
+<p>The shared filesystem is the wrong place for a job's heavy reading and
+writing. A few hundred workers reading large inputs from <code>/shared</code> at
+once would slow <code>/shared</code> for every user on the login node, including
+users who are only editing a file.</p>
+<p>Job data goes on a second filesystem, mounted at <code>/scratch</code>, built for
+throughput. On AWS, FSx for Lustre is a managed Lustre filesystem.
+Lustre is a parallel filesystem: Lustre spreads each file across many
+storage servers, so many workers can read and write at once without
+waiting on one server.</p>
+<p>The scratch filesystem is mounted on the login node and on every
+worker. The controller never reads job data, so the controller does not
+mount <code>/scratch</code>.</p>
+<p>Scratch means temporary. Data gets copied onto <code>/scratch</code> for a batch
+of jobs, and anything worth keeping gets copied off <code>/scratch</code> to S3
+once the jobs finish.</p>
+<h1 id="data-in-s3">Data in S3</h1>
+<p>Datasets and results live long-term in S3 buckets. S3 holds objects,
+not files in directories, so a program cannot open an S3 object the way
+the program opens a file on <code>/scratch</code>; something has to copy the data
+first.</p>
+<p>Each job could copy its own inputs from S3 at the start of the job, but
+the copy would run on the most expensive machine in the picture. A
+worker is billed for every minute the worker waits on the network, a
+hundred jobs that need the same reference data copy the data a hundred
+times, and a spot worker that AWS reclaims partway through a copy throws
+the copy away.</p>
+<p>Users stage the data from the login node instead:</p>
+<ol>
+<li>On the login node, copy the inputs from S3 to <code>/scratch</code>.</li>
+<li>Write a job script in <code>/shared</code> and submit the jobs with <code>sbatch</code>.</li>
+<li>On the workers, the jobs read inputs from <code>/scratch</code>, write results to <code>/scratch</code>, and write logs to the submit directory in <code>/shared</code>.</li>
+<li>On the login node, copy the results from <code>/scratch</code> to S3.</li>
+</ol>
+<p>With staging done on the login node, the workers spend their time on
+computation, and the workers need no access to the S3 buckets that
+hold job data.</p>
+<h1 id="worker-disks">Worker Disks</h1>
+<p>Each worker also has disks of its own:</p>
+<ul>
+<li><strong>Root disk:</strong> an EBS (Elastic Block Store) volume created with the instance and deleted when the instance terminates.</li>
+<li><strong>Local NVMe disks:</strong> instance types with a "d" after the generation number (m6id, r6id) and the i4i storage-optimized types come with fast disks attached to the host, whose contents vanish when the instance stops or terminates.</li>
+</ul>
+<p>A job can use a worker's own disks for temporary files during the job,
+and the local NVMe disks are the fastest storage in the cluster. Anything
+the job needs to keep has to land on <code>/scratch</code> or <code>/shared</code> before the
+job ends. Once the node sits idle for <code>SuspendTime</code> (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>), Slurm
+terminates the instance, and the instance's disks are gone.</p>
+<h1 id="mounts-on-each-machine">Mounts on Each Machine</h1>
+<p>Putting the pieces together:</p>
+<ul>
+<li><strong>Login node:</strong> <code>/shared</code> and <code>/scratch</code>, plus access to the S3 buckets for staging.</li>
+<li><strong>Controller:</strong> <code>/shared</code>, only if Slurm's state directory lives on the shared filesystem.</li>
+<li><strong>Workers:</strong> <code>/shared</code> and <code>/scratch</code>, plus each worker's own disks.</li>
+</ul>
+<p><img alt="Users log in to the login node with SSH. The login node and the workers mount EFS at /shared, and the controller mounts EFS only for Slurm's state directory. The login node and the workers mount FSx for Lustre at /scratch. Only the login node talks to the S3 buckets, copying inputs in and results out." src="/images/slurm-aws-storage.svg"></p>
+<h1 id="next-up">Next Up</h1>
+<p><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> covers how the controller
+and the workers start up: the configuration that has to match on every
+machine, the worker user data, the machine image, and one cluster per
+environment.</p>
+<h1 id="references">References</h1>
+<ul>
+<li><a href="https://docs.aws.amazon.com/efs/latest/ug/whatisefs.html">Amazon EFS</a></li>
+<li><a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/what-is.html">Amazon FSx for Lustre</a></li>
+<li><a href="https://slurm.schedmd.com/sbatch.html">sbatch man page</a></li>
+</ul></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+
+</div>
+
+
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/bootstrap-3.3.4.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/d3-3.5.5.js"></script><script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/bootstrap-3.3.4.js"></script>
+
+<footer id="contentinfo" class="body">
+<p>&nbsp;</p>
+<p>&nbsp;</p>
+<center>
+	<hr />
+</center>
+<p>&nbsp;</p>
+<p style="text-align: center">
+    <span class="fa-stack fa-lg">
+        <i class="fa fa-square fa-stack-2x" style="color:#000;"></i>
+        <i class="fa fa-terminal fa-stack-1x fa-inverse"></i>
+    </span>
+    Made from the command line with vim by 
+    <a href="http://charlesreid1.com">charlesreid1</a><br />
+    with help from <a href="https://getbootstrap.com/">Bootstrap</a> and <a href="http://getpelican.com">Pelican</a>.
+</p>
+
+<br />
+
+<p style="text-align: center">
+    <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/">
+    <span class="fa-stack fa-lg">
+        <i class="fa fa-square fa-stack-2x" style="color:#000;"></i>
+        <i class="fa fa-creative-commons fa-stack-1x fa-inverse"></i>
+    </span>
+    </a>
+    <br />
+    Licensed under the <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/">Creative Commons Attribution-NonCommercial 4.0 License</a>.
+</p>
+
+<!-- Start of StatCounter Code for Default Guide -->
+<script type="text/javascript">
+var sc_project=11611748;
+var sc_invisible=1;
+var sc_security="9fcba820";
+</script>
+<script type="text/javascript"
+src="https://www.statcounter.com/counter/counter.js"
+async></script>
+
+<noscript><div class="statcounter"><a title="Web Analytics"
+href="http://statcounter.com/" target="_blank"><img
+class="statcounter"
+src="//c.statcounter.com/11611748/0/9fcba820/1/" alt="Web
+Analytics"></a></div></noscript>
+<!-- End of StatCounter Code for Default Guide -->
+</footer><!-- /#contentinfo -->
+</body>
+</html>

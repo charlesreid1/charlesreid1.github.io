@@ -99,288 +99,6 @@
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
-                Project Euler 227 (The Chase): When Brute Force Costs 80 Days
-            </b></h1>
-        
-            <p class="lead">
-                Posted 
-                <time datetime="2025-04-19T20:00:00-07:00" pubdate>Saturday 04/19/2025</time>
-                in 
-                <a href="https://charlesreid1.github.io/category/mathematics.html">Mathematics</a>
-                </p>
-            <p>
-            <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/project-euler-227-the-chase-when-brute-force-costs-80-days.html">permalink</a>
-            </span>
-            </p>
-        </div>
-
-    </div>
-
-</div>
-</header>
-
-
-<div class="v50"></div>
-
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="entry-content"><p><a href="https://projecteuler.net/problem=227">Project Euler problem 227</a> - "The
-Chase" - is a nice example of a problem where the brute force approach
-is completely reasonable to reach for first, completely infeasible to
-actually finish, and directly points you at the right mathematical
-reformulation.</p>
-<p>This is what we ended up with. Our full working notes are on the wiki at
-<a href="https://charlesreid1.com/wiki/Project_Euler/227">Project Euler/227</a>.</p>
-<h2 id="the-problem">The Problem</h2>
-<p>An even number of players sit around a table. Two players sitting
-directly opposite each other each start with a die. Each round, both
-players roll:</p>
-<ul>
-<li>Roll a 1 → pass the die to your left neighbor</li>
-<li>Roll a 6 → pass the die to your right neighbor</li>
-<li>Anything else → keep the die</li>
-</ul>
-<p>The game ends when one player is holding both dice at the end of a
-round. That player loses.</p>
-<p>The question: with 100 players, what is the expected number of rounds
-before someone loses?</p>
-<h2 id="reaching-for-the-brute-force">Reaching For the Brute Force</h2>
-<p>The first thing we did was write a very small Python simulator. Two
-integer pointers, one per die. Each round, roll two dice, update each
-pointer with <code>+1</code>, <code>-1</code>, or nothing, modulo the number of players. Stop
-when the pointers collide. Average over many trials.</p>
-<p>This works. It gives you an estimate that gets more accurate as you run
-more trials. And then you start measuring how expensive that gets.</p>
-<p>The cost has two knobs:</p>
-<ul>
-<li><strong>Trials.</strong> Linear. Four decimal places of accuracy needs about 1,000
-  trials. Ten decimal places needs billions.</li>
-<li><strong>Players.</strong> Not linear. Playing with 5, 10, 15, 20, and 25 players
-  and measuring, the runtime looked quadratic in the number of players.</li>
-</ul>
-<p>So the total execution time is roughly</p>
-<div class="math">$$
-T(N, S) \approx c \cdot S \cdot N^2
-$$</div>
-<p>Extrapolating our measured constant <code>c</code> from small experiments up to
-<code>N = 100</code> players and <code>S = 9</code> billion trials (to get sufficient accuracy
-on the answer), we got about <strong>7,000,000 seconds</strong>. Call it 80 days.</p>
-<p>Project Euler problems are supposed to have solutions that run in about
-a minute. 80 days is not a minute. Even switching to a compiled language
-and multithreading, we would need a <strong>10,000×</strong> speedup to get into the
-right ballpark. And the loop body is already about as tight as a loop
-body gets - two random integers, two pointer updates, a comparison.
-There is not much to optimize.</p>
-<p>So the brute force is out. What is it about the problem that makes brute
-force so bad, and what does the answer look like if we ask a different
-question?</p>
-<h2 id="reformulating-as-a-markov-chain">Reformulating as a Markov Chain</h2>
-<p>The key observation is that the game has no memory. The next state only
-depends on the current state. That is the definition of a Markov chain.</p>
-<p>The <strong>state</strong> is the pair of positions of the two dice, <code>(i, j)</code>, where
-<code>i</code> and <code>j</code> are player indices in <code>{0, 1, ..., N-1}</code>. For 100 players,
-that's a state space with 10,000 pairs, minus the 100 pairs where <code>i = j</code>
-(dice have collided - game over). So we have 9,900 transient states and
-100 absorbing states.</p>
-<p>Note: <code>(i, j)</code> and <code>(j, i)</code> represent the same physical situation. There
-is a symmetry we could exploit to cut the state count roughly in half,
-but for the initial derivation we ignored it and paid the extra factor.</p>
-<p>Transitions: each die independently keeps, moves left, or moves right,
-with probabilities <code>4/6</code>, <code>1/6</code>, <code>1/6</code>. So the joint transition from
-<code>(i, j)</code> to <code>(i', j')</code> has probability equal to the product of the two
-individual probabilities. Each transient state has at most 9 possible
-next states (3 outcomes per die × 3 outcomes per die).</p>
-<h2 id="the-fundamental-matrix">The Fundamental Matrix</h2>
-<p>The clean way to compute expected time to absorption in a finite Markov
-chain is via the <strong>fundamental matrix</strong>. It works like this.</p>
-<p>Arrange the states so transient states come first and absorbing states
-come second. Then the transition probability matrix has the block form</p>
-<div class="math">$$
-P = \begin{bmatrix} Q &amp; R \\ 0 &amp; I \end{bmatrix}
-$$</div>
-<p>where</p>
-<ul>
-<li><code>Q</code> is <code>t × t</code>, the transition probabilities among transient states</li>
-<li><code>R</code> is <code>t × r</code>, the transitions from transient to absorbing states</li>
-<li><code>0</code> and <code>I</code> in the bottom row represent the fact that absorbing states
-  don't leave themselves</li>
-</ul>
-<p>The <strong>fundamental matrix</strong> is</p>
-<div class="math">$$
-N = (I - Q)^{-1}
-$$</div>
-<p>Entry <code>N[i, j]</code> gives the expected number of visits to transient state
-<code>j</code> before absorption, starting from transient state <code>i</code>. That means the
-expected number of steps until absorption, starting from state <code>i</code>, is
-the sum of row <code>i</code> of <code>N</code>.</p>
-<p>Or equivalently: solve the linear system <code>(I - Q) x = 1</code>, where <code>1</code> is a
-column of ones. Entry <code>x[i]</code> is the expected number of steps starting
-from state <code>i</code>.</p>
-<h2 id="building-q-for-100-players">Building Q for 100 Players</h2>
-<p>For 100 players there are <code>100 × 99 = 9900</code> transient states. <code>Q</code> is
-<code>9900 × 9900</code>. We only need to fill in the roughly nine nonzero entries
-per row, so <code>Q</code> is very sparse.</p>
-<p>Two things to get right when you build it:</p>
-<ol>
-<li><strong>State-to-index mapping.</strong> Some canonical ordering of the <code>(i, j)</code>
-   pairs with <code>i ≠ j</code>. Any consistent bijection between pairs and row
-   indices works.</li>
-<li><strong>Iterating over next states.</strong> For each <code>(i, j)</code>, enumerate the nine
-   <code>(i', j')</code> transitions. For each, check whether <code>i' = j'</code> (in which
-   case that probability mass flows to an absorbing state and doesn't
-   go into <code>Q</code>).</li>
-</ol>
-<p>Then invert <code>I - Q</code>, sum the row of <code>N</code> that corresponds to the starting
-state <code>(0, 50)</code> (opposite sides of the table), and you have your answer.</p>
-<h2 id="the-uncomfortable-confession">The Uncomfortable Confession</h2>
-<p>Ours took <strong>1,687 seconds</strong> to run. Twenty-eight minutes. Better than 80
-days, but not great.</p>
-<p>The slow part is inverting the 9,900 × 9,900 matrix. We tried
-reformulating as a linear solve <code>(I - Q) x = 1</code> and using LU
-decomposition instead of computing the full inverse, on the theory that
-LU should be faster. It was almost twice as slow. That was a surprise
-but probably a story about the specific dense linear algebra library we
-were using rather than a fundamental issue.</p>
-<p>The obvious next moves we did <em>not</em> take:</p>
-<ul>
-<li><strong>Sparse matrix representation.</strong> <code>Q</code> has at most 9 nonzeros per row
-  out of 9,900. Using a proper sparse solver would probably drop us into
-  the seconds.</li>
-<li><strong>Exploit the symmetry.</strong> Treating <code>(i, j)</code> and <code>(j, i)</code> as the same
-  state cuts the matrix size in half. Combined with sparsity, this
-  should be very fast.</li>
-<li><strong>Iterative methods.</strong> The system <code>(I - Q) x = 1</code> is a great candidate
-  for something like BiCGSTAB or GMRES, which don't build the inverse at
-  all.</li>
-</ul>
-<h2 id="the-real-solution-times">The Real Solution Times</h2>
-<p>For fun, we looked at the Project Euler forum posts after we submitted.
-The first person to solve it did it in <strong>0.1 seconds in C++ in 2009</strong>.
-That is 16,000× faster than ours.</p>
-<p>They used a completely different approach, involving grouping the six
-die outcomes into three groups (<code>+1</code>, <code>-1</code>, keep) and using symmetries
-to reduce the state space dramatically. There is a shape of insight that
-turns "big linear algebra problem" into "small closed-form recurrence"
-that we did not find.</p>
-<p>Some of the fun of Project Euler is exactly this: finishing the problem,
-submitting the answer, and then finding out that half the people who
-solved it did it 10,000× faster with a technique you did not think of.
-The correct response is not embarrassment. It is to open the forum, read
-their write-ups, and steal their trick for next time.</p>
-<h2 id="references">References</h2>
-<ul>
-<li>Our full notes:
-  <a href="https://charlesreid1.com/wiki/Project_Euler/227">Project Euler/227</a></li>
-<li><a href="https://projecteuler.net/problem=227">PE 227 on projecteuler.net</a></li>
-<li>Fundamental matrix: standard reference is Kemeny &amp; Snell, <em>Finite
-  Markov Chains</em> (1960)</li>
-</ul>
-<script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
-    var align = "center",
-        indent = "0em",
-        linebreak = "false";
-
-    if (false) {
-        align = (screen.width < 768) ? "left" : align;
-        indent = (screen.width < 768) ? "0em" : indent;
-        linebreak = (screen.width < 768) ? 'true' : linebreak;
-    }
-
-    var mathjaxscript = document.createElement('script');
-    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
-    mathjaxscript.type = 'text/javascript';
-    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
-
-    var configscript = document.createElement('script');
-    configscript.type = 'text/x-mathjax-config';
-    configscript[(window.opera ? "innerHTML" : "text")] =
-        "MathJax.Hub.Config({" +
-        "    config: ['MMLorHTML.js']," +
-        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
-        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
-        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
-        "    displayAlign: '"+ align +"'," +
-        "    displayIndent: '"+ indent +"'," +
-        "    showMathMenu: true," +
-        "    messageStyle: 'normal'," +
-        "    tex2jax: { " +
-        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
-        "        displayMath: [ ['$$','$$'] ]," +
-        "        processEscapes: true," +
-        "        preview: 'TeX'," +
-        "    }, " +
-        "    'HTML-CSS': { " +
-        "        availableFonts: ['STIX', 'TeX']," +
-        "        preferredFont: 'STIX'," +
-        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
-        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
-        "    }, " +
-        "}); " +
-        "if ('default' !== 'default') {" +
-            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-        "}";
-
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
-}
-</script></div>
-
-    </div>
-</div>
-
-<div class="v20"></div>
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="tags">
-            <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/project-euler.html">project euler</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/markov-chains.html">markov chains</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/probability.html">probability</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/brute-force.html">brute force</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/fundamental-matrix.html">fundamental matrix</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/mathematics.html">mathematics</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/dice.html">dice</a>
-                    &nbsp;&nbsp;
-        </div>
-
-    </div>
-</div>
-
-
-<div class="v200"></div>
-  	            	</article>
-  	            	<article>
-<header>
-<div class="row">
-
-
-    <div class="col-md-12">
-        <div class="headtext" style="text-align: center;">
-            <h1><b>
                 Project Euler 198 and Continued Fractions: When Is a Rational Ambiguous?
             </b></h1>
         
@@ -886,6 +604,232 @@ this case), it is fast in practice.</p>
 
 <div class="v200"></div>
   	            	</article>
+  	            	<article>
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Slurm on AWS: Part 5: Partitions, Instance Types, and Node Pools
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2024-11-04T12:00:00-08:00" pubdate>Monday 11/04/2024</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#node-definitions">Node Definitions</a></li>
+<li><a href="#partitions-and-node-pools">Partitions and Node Pools</a><ul>
+<li><a href="#several-sizes-in-one-partition">Several Sizes in One Partition</a></li>
+<li><a href="#spot-and-on-demand-partitions">Spot and On-Demand Partitions</a></li>
+<li><a href="#partitions-per-workload">Partitions per Workload</a></li>
+</ul>
+</li>
+<li><a href="#limits">Limits</a></li>
+<li><a href="#scheduling-settings">Scheduling Settings</a></li>
+<li><a href="#changing-a-pools-instance-type">Changing a Pool's Instance Type</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the last post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done.</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> - the scripts that glue Slurm to the EC2 API</li>
+<li>Part 5 (this post) - the cluster itself: partitions, instance types, and node pools</li>
+</ul>
+<p>The examples in the earlier posts had one or two partitions. The
+cluster below has three partitions and five node pools, and each pool
+is one EC2 instance type.</p>
+<h1 id="node-definitions">Node Definitions</h1>
+<p>A <code>NodeName</code> line in slurm.conf defines a node pool: a range of
+identically sized nodes, which in this cluster means one instance type.</p>
+<div class="highlight"><pre><span></span><code>NodeName=highmem[001-016] CPUs=32 RealMemory=250000 State=CLOUD
+</code></pre></div>
+
+<p><code>CPUs</code> and <code>RealMemory</code> (in megabytes) have to describe the instance
+that slurm_scaling.py starts for the pool (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>). On EC2, <code>CPUs</code>
+counts vCPUs, and a vCPU is one hardware thread, so the 32 vCPUs of an
+r7i.8xlarge are 16 cores with two threads each.</p>
+<p>To get the numbers, start one instance of each type from the worker
+machine image and run <code>slurmd -C</code> on the instance. <code>slurmd -C</code> prints a
+<code>NodeName</code> line with the CPUs, sockets, cores, threads, and memory that
+<code>slurmd</code> detects. Copy <code>CPUs</code> from that line, and set <code>RealMemory</code> a few
+percent below the detected memory. Two instances of one type can report
+slightly different amounts of memory, and <code>slurmctld</code> refuses to
+schedule jobs on a node that registers with less memory than slurm.conf
+promises.</p>
+<h1 id="partitions-and-node-pools">Partitions and Node Pools</h1>
+<p>A partition can hold more than one node pool. The example below has
+three partitions and five pools:</p>
+<div class="highlight"><pre><span></span><code>NodeName=batch-small[001-064]  CPUs=4  RealMemory=15000  Weight=1   State=CLOUD
+NodeName=batch-medium[001-064] CPUs=16 RealMemory=60000  Weight=10  State=CLOUD
+NodeName=batch-large[001-032]  CPUs=32 RealMemory=120000 Weight=100 State=CLOUD
+NodeName=highmem[001-016]      CPUs=32 RealMemory=250000 State=CLOUD
+NodeName=ondemand[001-016]     CPUs=16 RealMemory=60000  State=CLOUD
+
+PartitionName=batch    Nodes=batch-small[001-064],batch-medium[001-064],batch-large[001-032] Default=YES State=UP
+PartitionName=highmem  Nodes=highmem[001-016]  State=UP
+PartitionName=ondemand Nodes=ondemand[001-016] State=UP
+</code></pre></div>
+
+<p>The instance type table in slurm_scaling.py (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a>) gets one entry
+per pool:</p>
+<div class="highlight"><pre><span></span><code><span class="n">INSTANCE_TYPES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="c1"># node name prefix -&gt; (instance type, use spot)</span>
+    <span class="s2">&quot;batch-small&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;m7i.xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s2">&quot;batch-medium&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;m7i.4xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s2">&quot;batch-large&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;m7i.8xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s2">&quot;highmem&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;r7i.8xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s2">&quot;ondemand&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;m7i.4xlarge&quot;</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p><img alt="The batch partition holds three node pools: batch-small (m7i.xlarge, Weight=1), batch-medium (m7i.4xlarge, Weight=10), and batch-large (m7i.8xlarge, Weight=100), all spot. The highmem partition holds the highmem pool (r7i.8xlarge, spot). The ondemand partition holds the ondemand pool (m7i.4xlarge, on-demand)." src="/images/slurm-aws-partitions.svg"></p>
+<h2 id="several-sizes-in-one-partition">Several Sizes in One Partition</h2>
+<p>The <code>batch</code> partition holds three sizes of instance, and <code>Weight</code> picks
+among them. Slurm gives a job the lowest-weight nodes that satisfy the
+job's request. A job asking for 2 CPUs and 4 GB lands on a
+<code>batch-small</code> node, the smallest and cheapest instance that fits. A job
+asking for 24 CPUs does not fit on a <code>batch-small</code> or <code>batch-medium</code>
+node, so Slurm resumes a <code>batch-large</code> node. Users submit every job to
+<code>batch</code>, and Slurm picks the instance size.</p>
+<h2 id="spot-and-on-demand-partitions">Spot and On-Demand Partitions</h2>
+<p>Spot instances cost much less than on-demand instances, and AWS can
+take a spot instance back with two minutes' warning. Jobs that can
+start over from the beginning, or from a checkpoint, belong in spot
+partitions. Jobs that cannot afford an interruption, such as a
+multi-day job with no checkpoints, go to the <code>ondemand</code> partition with
+<code>sbatch --partition=ondemand</code>. The <code>ondemand</code> pool is small on purpose,
+because each of its instances costs full price.</p>
+<h2 id="partitions-per-workload">Partitions per Workload</h2>
+<p>A cluster shared by several teams can give each team's workload its own
+partition: i4i instances for a workload that needs local NVMe disks, or
+small instances for a workload of many small jobs. Each team can then
+change its partition's instance types and limits without touching the
+other teams' partitions.</p>
+<h1 id="limits">Limits</h1>
+<p>The size of each <code>NodeName</code> range is the hard cap on instances.
+<code>batch-large[001-032]</code> can never start more than 32 instances, however
+many jobs are waiting. The node ranges are the main cost control in the
+cluster, so each range should be no bigger than the bill the pool is
+allowed to run up. The partition setting <code>MaxNodes</code> sets a different
+cap: the most nodes any one job in the partition can use.</p>
+<p>Three more settings keep a single job from holding an instance longer,
+or holding more of an instance, than the job needs:</p>
+<div class="highlight"><pre><span></span><code>PartitionName=batch ... DefaultTime=04:00:00 MaxTime=2-00:00:00
+DefMemPerCPU=3500
+</code></pre></div>
+
+<p><code>DefaultTime</code> gives a job submitted without <code>--time</code> a four-hour limit,
+and <code>MaxTime</code> stops any job in <code>batch</code> at two days. A job stuck in a
+loop with no time limit keeps its instance running, and billed, until
+someone notices.</p>
+<p><code>DefMemPerCPU</code> gives a job that asks for CPUs and no memory 3500 MB per
+CPU. Without <code>DefMemPerCPU</code>, Slurm gives that job all of the node's
+memory, and no other job fits on the node.</p>
+<h1 id="scheduling-settings">Scheduling Settings</h1>
+<p>Five lines in slurm.conf set how jobs share instances and which jobs
+start first:</p>
+<div class="highlight"><pre><span></span><code>SchedulerType=sched/backfill
+SelectType=select/cons_tres
+SelectTypeParameters=CR_CPU_Memory
+TaskPlugin=task/cgroup
+ProctrackType=proctrack/cgroup
+</code></pre></div>
+
+<p><code>select/cons_tres</code> with <code>CR_CPU_Memory</code> makes Slurm count CPUs and
+memory as consumable resources, so several jobs share one instance
+until the instance runs out of CPUs or memory. Without consumable
+resources, Slurm gives each job whole nodes, and a 1-CPU job holds a
+32-CPU instance.</p>
+<p><code>sched/backfill</code> lets Slurm start small jobs ahead of a large waiting
+job, as long as the small jobs finish before the large job could start.
+Backfill needs a time limit on every job, which is a second reason to
+set <code>DefaultTime</code>.</p>
+<p>The two cgroup plugins use Linux control groups (cgroups) to hold each
+job to the CPUs and memory the job asked for. A job that uses more
+memory than the job requested gets killed before the job starves the
+other jobs on the instance. A cgroup.conf file next to slurm.conf turns
+the limits on with <code>ConstrainCores=yes</code> and <code>ConstrainRAMSpace=yes</code>.</p>
+<p>When jobs share an instance, <code>SuspendTime</code> (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>) starts counting when
+the last job on the instance ends.</p>
+<h1 id="changing-a-pools-instance-type">Changing a Pool's Instance Type</h1>
+<p>Moving a pool to a newer instance type takes four steps:</p>
+<ol>
+<li>Drain the pool with <code>scontrol update NodeName=batch-medium[001-064] State=DRAIN</code>, so no new jobs start on the pool. Running jobs finish, Slurm suspends the idle nodes as usual, and <code>sinfo</code> shows the pool as <code>drained~</code> once every instance is gone.</li>
+<li>Change the pool's entry in the instance type table in slurm_scaling.py.</li>
+<li>Change <code>CPUs</code> and <code>RealMemory</code> on the pool's <code>NodeName</code> line to match the new instance type, and push the new slurm.conf (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a>).</li>
+<li>Return the pool to service with <code>scontrol update NodeName=batch-medium[001-064] State=RESUME</code>.</li>
+</ol>
+<p>The pool keeps its node names, so no partition line changes. A naming
+convention that puts the instance type in the node name (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>)
+makes this change larger: every node in the pool gets a new name, and
+every partition line that lists the pool changes with the names.</p>
+<h1 id="references">References</h1>
+<ul>
+<li><a href="https://slurm.schedmd.com/slurm.conf.html">slurm.conf man page</a></li>
+<li><a href="https://slurm.schedmd.com/cgroup.conf.html">cgroup.conf man page</a></li>
+<li><a href="https://slurm.schedmd.com/cons_tres.html">Slurm consumable resources</a></li>
+<li><a href="https://slurm.schedmd.com/sched_config.html">Slurm scheduling configuration guide</a></li>
+<li><a href="https://aws.amazon.com/ec2/instance-types/">EC2 instance types</a></li>
+</ul></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+  	            	</article>
 
 <div class="row">
     <div class="col-md-4 col-centered" style="text-align: center;">
@@ -921,9 +865,6 @@ this case), it is fast in practice.</p>
 
             <h2>December 2026</h2>
 
-            <p class="archive">
-            <a href="https://charlesreid1.github.io/advent-of-code-2026-day-4-stones.html">Advent of Code 2026: Day 4: Stones</a>
-            </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/advent-of-code-2026-day-3-stones.html">Advent of Code 2026: Day 3: Stones</a>
             </p>
@@ -1024,6 +965,41 @@ this case), it is fast in practice.</p>
             </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/project-euler-60-finding-five-primes-that-concatenate-to-primes.html">Project Euler 60: Finding Five Primes That Concatenate to Primes</a>
+            </p>
+
+        </div>
+
+        <div class="v20"></div>
+
+
+        <div class="well">
+
+            <h2>November 2024</h2>
+
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Slurm on AWS: Part 5: Partitions, Instance Types, and Node Pools</a>
+            </p>
+
+        </div>
+
+        <div class="v20"></div>
+
+
+        <div class="well">
+
+            <h2>October 2024</h2>
+
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Slurm on AWS: Part 4: The Scaling Scripts</a>
+            </p>
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Slurm on AWS: Part 3: Controllers and Workers</a>
+            </p>
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Slurm on AWS: Part 2: Storage</a>
+            </p>
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Slurm on AWS: Part 1: Faking a Data Center</a>
             </p>
 
         </div>

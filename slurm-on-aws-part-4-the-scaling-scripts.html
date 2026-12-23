@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+        <title>charlesreid1</title>
+        <meta charset="utf-8" />
+
+        <!--
+        CSS styles
+        -->
+        <link href="https://charlesreid1.github.io/theme/css/bootstrap.css"       rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/slate.css"              rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/font-awesome.css"       rel="stylesheet" type="text/css"/>
+        <link href="https://charlesreid1.github.io/theme/css/pygment-solarized.css"  rel="stylesheet" type="text/css"/>
+
+        <!--
+        my CSS styles
+        -->
+        <link href="https://charlesreid1.github.io/theme/css/main.css"            rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/dox.css"             rel="stylesheet" type="text/css">
+
+
+        <!--
+        include Angular first
+        -->
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/angular-1.3.15.js"></script>
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/skrollr-0.6.29.js"></script>
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/d3-3.5.5.js"></script>
+
+        <!--
+        this seems like a bad idea.
+        but if I don't put jquery first, I get errors about unrecognized $s.
+        -->
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+
+</head>
+<body id="index">
+<nav class="navbar navbar-default">
+    <div class="container-fluid">
+        <div class="navbar-header">
+            <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#myNavbar">
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span> 
+            </button>
+            <a href="https://charlesreid1.github.io" class="navbar-brand">charlesreid1.github.io</a>
+        </div>
+        <div>
+            <div class="collapse navbar-collapse" id="myNavbar">
+                <ul class="nav navbar-nav">
+
+                    <li>
+                        <a href="https://charlesreid1.com/wiki">Wiki</a>
+                    </li>
+                    <li>
+                        <a href="https://git.charlesreid1.com/explore">Git</a>
+                    </li>
+                    <li>
+                        <a href="http://spotify.charlesreid1.com">Music</a>
+                    </li>
+                    <li>
+                        <a href="https://charlesreid1.com/life">Life</a>
+                    </li>
+                    <li>
+                        <a href="https://charlesreid1.github.io">Blog</a>
+                    </li>
+
+                </ul>
+            </div>
+        </div>
+    </div>
+</nav>
+
+
+
+<div class="container">
+
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Slurm on AWS: Part 4: The Scaling Scripts
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2024-10-28T12:00:00-07:00" pubdate>Monday 10/28/2024</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#script-locations-and-permissions">Script Locations and Permissions</a></li>
+<li><a href="#resume-and-suspend-scripts">Resume and Suspend Scripts</a></li>
+<li><a href="#the-scaling-script">The Scaling Script</a></li>
+<li><a href="#the-reaper">The Reaper</a></li>
+<li><a href="#keeping-slurmconf-the-same-on-every-node">Keeping slurm.conf the Same on Every Node</a></li>
+<li><a href="#next-up">Next Up</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the fourth post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done.</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
+<li>Part 4 (this post) - the scripts that glue Slurm to the EC2 API</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> - the cluster itself: partitions, instance types, and node pools</li>
+</ul>
+<p><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> sketched four scripts with the error handling left out. This
+post shows complete versions of the resume and suspend scripts, the
+scaling script, and the reaper, then covers keeping slurm.conf the
+same on every node.</p>
+<h1 id="script-locations-and-permissions">Script Locations and Permissions</h1>
+<p>All four scripts live in <code>/usr/sbin/</code> on the controller. None of the
+scripts runs on a worker or on the login node.</p>
+<ul>
+<li><strong>slurm_resume.sh and slurm_suspend.sh:</strong> run by <code>slurmctld</code> as the <code>slurm</code> user, the user named by <code>SlurmUser</code> in slurm.conf.</li>
+<li><strong>slurm_scaling.py:</strong> run by slurm_resume.sh and slurm_suspend.sh, so slurm_scaling.py also runs as the <code>slurm</code> user.</li>
+<li><strong>slurm_reaper.py:</strong> run by cron as root, because the reaper changes node states with <code>scontrol update</code>, which needs a Slurm administrator.</li>
+</ul>
+<p>The two Python scripts call the EC2 API with credentials from the
+controller's IAM (Identity and Access Management) role. The role
+needs these permissions:</p>
+<ul>
+<li><code>ec2:RunInstances</code> and <code>ec2:CreateTags</code>, to start workers with their Name and Cluster tags</li>
+<li><code>ec2:DescribeInstances</code>, to find a node's instances by tag</li>
+<li><code>ec2:TerminateInstances</code>, limited by a condition on the Cluster tag (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>)</li>
+<li><code>iam:PassRole</code> on the worker's IAM role, because the launch template attaches the worker role to every worker the controller starts</li>
+</ul>
+<h1 id="resume-and-suspend-scripts">Resume and Suspend Scripts</h1>
+<p>The resume script from <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> is close to complete. The version below
+also logs which nodes failed:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/bin/bash</span>
+<span class="c1"># /usr/sbin/slurm_resume.sh, run by slurmctld on the controller</span>
+<span class="c1"># as the slurm user, with one argument: a hostlist like node[001-003]</span>
+<span class="nv">LOG</span><span class="o">=</span>/var/log/slurm_scaling.log
+<span class="k">for</span><span class="w"> </span>node_name<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="k">$(</span>scontrol<span class="w"> </span>show<span class="w"> </span>hostnames<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$1</span><span class="s2">&quot;</span><span class="k">)</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;</span><span class="k">$(</span>date<span class="w"> </span><span class="s1">&#39;+%F %T&#39;</span><span class="k">)</span><span class="s2"> resume </span><span class="nv">$node_name</span><span class="s2">&quot;</span><span class="w"> </span>&gt;&gt;<span class="w"> </span><span class="nv">$LOG</span>
+<span class="w">    </span>/usr/sbin/slurm_scaling.py<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$node_name</span><span class="s2">&quot;</span><span class="w"> </span>up<span class="w"> </span>&gt;&gt;<span class="w"> </span><span class="nv">$LOG</span><span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<span class="w">        </span><span class="o">||</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;</span><span class="k">$(</span>date<span class="w"> </span><span class="s1">&#39;+%F %T&#39;</span><span class="k">)</span><span class="s2"> resume </span><span class="nv">$node_name</span><span class="s2"> FAILED&quot;</span><span class="w"> </span>&gt;&gt;<span class="w"> </span><span class="nv">$LOG</span>
+<span class="k">done</span>
+</code></pre></div>
+
+<p>slurm_suspend.sh is the same script with <code>resume</code> changed to
+<code>suspend</code> and <code>up</code> changed to <code>down</code>. Neither script stops at the
+first failure, so one bad node does not keep the other nodes in the
+hostlist from starting.</p>
+<p>Nothing reports a failed resume back to <code>slurmctld</code>. A node whose
+instance never starts stays in the powering-up state until
+<code>ResumeTimeout</code> (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>) runs out; then <code>slurmctld</code> marks the node down
+and requeues the job, and the reaper (below) returns the node to the
+powered-down pool. Every failure in slurm_scaling.py, from a typo in an
+instance type to an AWS outage, ends up on that one path.</p>
+<h1 id="the-scaling-script">The Scaling Script</h1>
+<p>slurm_scaling.py adds three things to the sketch from <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>: settings
+filled in for each cluster when the controller is deployed (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>),
+retries on throttled API calls, and a fallback from spot to on-demand
+when AWS has no spot capacity for an instance type.</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="c1"># /usr/sbin/slurm_scaling.py NODE_NAME up|down</span>
+<span class="c1"># Run on the controller, as the slurm user, by slurm_resume.sh and slurm_suspend.sh.</span>
+<span class="kn">import</span> <span class="nn">sys</span>
+
+<span class="kn">import</span> <span class="nn">boto3</span>
+<span class="kn">from</span> <span class="nn">botocore.config</span> <span class="kn">import</span> <span class="n">Config</span>
+<span class="kn">from</span> <span class="nn">botocore.exceptions</span> <span class="kn">import</span> <span class="n">ClientError</span>
+
+<span class="c1"># Filled in for each cluster when the controller is deployed</span>
+<span class="n">CLUSTER</span> <span class="o">=</span> <span class="s2">&quot;example&quot;</span>
+<span class="n">REGION</span> <span class="o">=</span> <span class="s2">&quot;us-west-2&quot;</span>
+<span class="n">LAUNCH_TEMPLATE</span> <span class="o">=</span> <span class="s2">&quot;slurm-worker&quot;</span>
+<span class="n">INSTANCE_TYPES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="c1"># node name prefix -&gt; (instance type, use spot)</span>
+    <span class="s2">&quot;node&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;r7i.8xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s2">&quot;small&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;m7i.xlarge&quot;</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+<span class="p">}</span>
+
+<span class="c1"># Retry throttled API calls a few times before giving up</span>
+<span class="n">ec2</span> <span class="o">=</span> <span class="n">boto3</span><span class="o">.</span><span class="n">client</span><span class="p">(</span><span class="s2">&quot;ec2&quot;</span><span class="p">,</span> <span class="n">region_name</span><span class="o">=</span><span class="n">REGION</span><span class="p">,</span>
+                   <span class="n">config</span><span class="o">=</span><span class="n">Config</span><span class="p">(</span><span class="n">retries</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;max_attempts&quot;</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">&quot;mode&quot;</span><span class="p">:</span> <span class="s2">&quot;standard&quot;</span><span class="p">}))</span>
+
+
+<span class="k">def</span> <span class="nf">pick_instance</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="n">prefix</span> <span class="o">=</span> <span class="n">node_name</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">&quot;0123456789&quot;</span><span class="p">)</span>  <span class="c1"># &quot;small012&quot; -&gt; &quot;small&quot;</span>
+    <span class="k">return</span> <span class="n">INSTANCE_TYPES</span><span class="p">[</span><span class="n">prefix</span><span class="p">]</span>
+
+
+<span class="k">def</span> <span class="nf">instances_for</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">states</span><span class="p">):</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">ec2</span><span class="o">.</span><span class="n">describe_instances</span><span class="p">(</span><span class="n">Filters</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;tag:Name&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="n">node_name</span><span class="p">]},</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;tag:Cluster&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="n">CLUSTER</span><span class="p">]},</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;instance-state-name&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="n">states</span><span class="p">},</span>
+    <span class="p">])</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="s2">&quot;InstanceId&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">response</span><span class="p">[</span><span class="s2">&quot;Reservations&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">r</span><span class="p">[</span><span class="s2">&quot;Instances&quot;</span><span class="p">]]</span>
+
+
+<span class="k">def</span> <span class="nf">terminate</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instance_ids</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">instance_ids</span><span class="p">:</span>
+        <span class="n">ec2</span><span class="o">.</span><span class="n">terminate_instances</span><span class="p">(</span><span class="n">InstanceIds</span><span class="o">=</span><span class="n">instance_ids</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">node_name</span><span class="si">}</span><span class="s2">: terminated </span><span class="si">{</span><span class="s1">&#39; &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">instance_ids</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">launch</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instance_type</span><span class="p">,</span> <span class="n">spot</span><span class="p">):</span>
+    <span class="n">tags</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;Key&quot;</span><span class="p">:</span> <span class="s2">&quot;Name&quot;</span><span class="p">,</span> <span class="s2">&quot;Value&quot;</span><span class="p">:</span> <span class="n">node_name</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">&quot;Key&quot;</span><span class="p">:</span> <span class="s2">&quot;Cluster&quot;</span><span class="p">,</span> <span class="s2">&quot;Value&quot;</span><span class="p">:</span> <span class="n">CLUSTER</span><span class="p">}]</span>
+    <span class="n">request</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+        <span class="n">LaunchTemplate</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;LaunchTemplateName&quot;</span><span class="p">:</span> <span class="n">LAUNCH_TEMPLATE</span><span class="p">},</span>
+        <span class="n">InstanceType</span><span class="o">=</span><span class="n">instance_type</span><span class="p">,</span>
+        <span class="n">MinCount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">MaxCount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+        <span class="n">TagSpecifications</span><span class="o">=</span><span class="p">[{</span><span class="s2">&quot;ResourceType&quot;</span><span class="p">:</span> <span class="s2">&quot;instance&quot;</span><span class="p">,</span> <span class="s2">&quot;Tags&quot;</span><span class="p">:</span> <span class="n">tags</span><span class="p">}],</span>
+    <span class="p">)</span>
+    <span class="k">if</span> <span class="n">spot</span><span class="p">:</span>
+        <span class="n">request</span><span class="p">[</span><span class="s2">&quot;InstanceMarketOptions&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;MarketType&quot;</span><span class="p">:</span> <span class="s2">&quot;spot&quot;</span><span class="p">}</span>
+    <span class="n">instance</span> <span class="o">=</span> <span class="n">ec2</span><span class="o">.</span><span class="n">run_instances</span><span class="p">(</span><span class="o">**</span><span class="n">request</span><span class="p">)[</span><span class="s2">&quot;Instances&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">market</span> <span class="o">=</span> <span class="s2">&quot;spot&quot;</span> <span class="k">if</span> <span class="n">spot</span> <span class="k">else</span> <span class="s2">&quot;on-demand&quot;</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">node_name</span><span class="si">}</span><span class="s2">: started </span><span class="si">{</span><span class="n">instance</span><span class="p">[</span><span class="s1">&#39;InstanceId&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">instance_type</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">market</span><span class="si">}</span><span class="s2">)&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">up</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">instances_for</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;pending&quot;</span><span class="p">]):</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">node_name</span><span class="si">}</span><span class="s2">: an instance is already starting&quot;</span><span class="p">)</span>
+        <span class="k">return</span>
+    <span class="n">terminate</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instances_for</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;running&quot;</span><span class="p">,</span> <span class="s2">&quot;stopping&quot;</span><span class="p">,</span> <span class="s2">&quot;stopped&quot;</span><span class="p">]))</span>
+    <span class="n">instance_type</span><span class="p">,</span> <span class="n">spot</span> <span class="o">=</span> <span class="n">pick_instance</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">launch</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instance_type</span><span class="p">,</span> <span class="n">spot</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">ClientError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">spot</span> <span class="ow">or</span> <span class="n">err</span><span class="o">.</span><span class="n">response</span><span class="p">[</span><span class="s2">&quot;Error&quot;</span><span class="p">][</span><span class="s2">&quot;Code&quot;</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">&quot;InsufficientInstanceCapacity&quot;</span><span class="p">:</span>
+            <span class="k">raise</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">node_name</span><span class="si">}</span><span class="s2">: no spot capacity for </span><span class="si">{</span><span class="n">instance_type</span><span class="si">}</span><span class="s2">, trying on-demand&quot;</span><span class="p">)</span>
+        <span class="n">launch</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instance_type</span><span class="p">,</span> <span class="n">spot</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">down</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="n">terminate</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instances_for</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;pending&quot;</span><span class="p">,</span> <span class="s2">&quot;running&quot;</span><span class="p">,</span> <span class="s2">&quot;stopping&quot;</span><span class="p">,</span> <span class="s2">&quot;stopped&quot;</span><span class="p">]))</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+    <span class="n">node_name</span><span class="p">,</span> <span class="n">command</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">command</span> <span class="o">==</span> <span class="s2">&quot;up&quot;</span><span class="p">:</span>
+        <span class="n">up</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">command</span> <span class="o">==</span> <span class="s2">&quot;down&quot;</span><span class="p">:</span>
+        <span class="n">down</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;unknown command: </span><span class="si">{</span><span class="n">command</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>The flowchart below follows the decisions in <code>up</code>:</p>
+<p><img alt="A flowchart of slurm_scaling.py up. If an instance for the node is already pending, the script does nothing. Otherwise the script terminates any leftover instances with the same Name tag, looks up the instance type and market for the node, and calls run_instances. An on-demand request ends there. A spot request that fails with InsufficientInstanceCapacity gets one more run_instances call as on-demand." src="/images/slurm-aws-scaling-up.svg"></p>
+<p>The spot fallback trades money for time. A job in a spot partition can
+end up on an on-demand instance at full price, but the job starts now,
+and the node does not sit in the powering-up state until
+<code>ResumeTimeout</code> runs out.</p>
+<p>Any other error, such as a node name missing from <code>INSTANCE_TYPES</code> or
+an exhausted on-demand limit, raises an exception. The exception's
+message lands in <code>/var/log/slurm_scaling.log</code> on the controller, and
+the node takes the <code>ResumeTimeout</code> path from the section above.</p>
+<h1 id="the-reaper">The Reaper</h1>
+<p>The reaper compares Slurm's node list with the cluster's EC2 instances
+and fixes the pairs that disagree. Each rule below covers one pairing
+of an EC2 state and a Slurm state:</p>
+<ul>
+<li><strong>Instance running, no Slurm node named in the Name tag:</strong> terminate the instance. Nothing in Slurm will ever use or stop the instance.</li>
+<li><strong>Instance running, node powered down:</strong> terminate the instance. A suspend failed partway, and Slurm believes the machine is off.</li>
+<li><strong>Node down, with or without an instance:</strong> hand the node back to Slurm with <code>scontrol update NodeName=... State=POWER_DOWN_FORCE</code>. Slurm cancels any job on the node, runs slurm_suspend.sh, which terminates any instance, and returns the node to the powered-down pool. A node ends up down when a worker boots but never registers, when <code>slurmd</code> dies, or when AWS reclaims a spot worker and <code>slurmctld</code> stops hearing from the worker.</li>
+<li><strong>Node drained:</strong> leave the node and any instance alone. An administrator drained the node on purpose.</li>
+<li><strong>Anything else:</strong> leave alone. A starting instance behind a powering-up node, a running instance behind an idle or busy node, and no instance behind a powered-down node are all healthy.</li>
+</ul>
+<p><img alt="A flowchart of the reaper. For each CLOUD node in scontrol show nodes, a drained node is left alone, a down node gets State=POWER_DOWN_FORCE, a powered-down node has the node's instances terminated, and any other node is left alone. Instances whose Name tag matches no Slurm node get terminated." src="/images/slurm-aws-reaper.svg"></p>
+<p>The reaper only looks at nodes whose state includes <code>CLOUD</code>, so an
+ordinary node with a fixed address never gets touched.</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="c1"># /usr/sbin/slurm_reaper.py</span>
+<span class="c1"># Run on the controller, as root, by cron every 20 minutes.</span>
+<span class="kn">import</span> <span class="nn">re</span>
+<span class="kn">import</span> <span class="nn">subprocess</span>
+
+<span class="kn">import</span> <span class="nn">boto3</span>
+<span class="kn">from</span> <span class="nn">botocore.config</span> <span class="kn">import</span> <span class="n">Config</span>
+
+<span class="n">CLUSTER</span> <span class="o">=</span> <span class="s2">&quot;example&quot;</span>
+<span class="n">REGION</span> <span class="o">=</span> <span class="s2">&quot;us-west-2&quot;</span>
+
+<span class="n">ec2</span> <span class="o">=</span> <span class="n">boto3</span><span class="o">.</span><span class="n">client</span><span class="p">(</span><span class="s2">&quot;ec2&quot;</span><span class="p">,</span> <span class="n">region_name</span><span class="o">=</span><span class="n">REGION</span><span class="p">,</span>
+                   <span class="n">config</span><span class="o">=</span><span class="n">Config</span><span class="p">(</span><span class="n">retries</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;max_attempts&quot;</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">&quot;mode&quot;</span><span class="p">:</span> <span class="s2">&quot;standard&quot;</span><span class="p">}))</span>
+
+
+<span class="k">def</span> <span class="nf">slurm_nodes</span><span class="p">():</span>
+    <span class="c1"># CLOUD node name -&gt; set of state words, like {&quot;IDLE&quot;, &quot;CLOUD&quot;, &quot;POWERED_DOWN&quot;}</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">([</span><span class="s2">&quot;scontrol&quot;</span><span class="p">,</span> <span class="s2">&quot;show&quot;</span><span class="p">,</span> <span class="s2">&quot;nodes&quot;</span><span class="p">,</span> <span class="s2">&quot;--oneliner&quot;</span><span class="p">],</span>
+                         <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">stdout</span>
+    <span class="n">nodes</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">out</span><span class="o">.</span><span class="n">splitlines</span><span class="p">():</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">&quot;NodeName=(\S+)&quot;</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span>
+        <span class="n">state</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">&quot;State=(\S+)&quot;</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">and</span> <span class="n">state</span><span class="p">:</span>
+            <span class="n">words</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">&quot;*&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;+&quot;</span><span class="p">))</span>
+            <span class="k">if</span> <span class="s2">&quot;CLOUD&quot;</span> <span class="ow">in</span> <span class="n">words</span><span class="p">:</span>
+                <span class="n">nodes</span><span class="p">[</span><span class="n">name</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)]</span> <span class="o">=</span> <span class="n">words</span>
+    <span class="k">return</span> <span class="n">nodes</span>
+
+
+<span class="k">def</span> <span class="nf">cluster_instances</span><span class="p">():</span>
+    <span class="c1"># Name tag -&gt; IDs of this cluster&#39;s pending and running instances</span>
+    <span class="n">instances</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">pages</span> <span class="o">=</span> <span class="n">ec2</span><span class="o">.</span><span class="n">get_paginator</span><span class="p">(</span><span class="s2">&quot;describe_instances&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">paginate</span><span class="p">(</span><span class="n">Filters</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;tag:Cluster&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="n">CLUSTER</span><span class="p">]},</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;instance-state-name&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;pending&quot;</span><span class="p">,</span> <span class="s2">&quot;running&quot;</span><span class="p">]},</span>
+    <span class="p">])</span>
+    <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">pages</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">reservation</span> <span class="ow">in</span> <span class="n">page</span><span class="p">[</span><span class="s2">&quot;Reservations&quot;</span><span class="p">]:</span>
+            <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">reservation</span><span class="p">[</span><span class="s2">&quot;Instances&quot;</span><span class="p">]:</span>
+                <span class="n">tags</span> <span class="o">=</span> <span class="p">{</span><span class="n">t</span><span class="p">[</span><span class="s2">&quot;Key&quot;</span><span class="p">]:</span> <span class="n">t</span><span class="p">[</span><span class="s2">&quot;Value&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">i</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;Tags&quot;</span><span class="p">,</span> <span class="p">[])}</span>
+                <span class="n">instances</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">tags</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;Name&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">),</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">i</span><span class="p">[</span><span class="s2">&quot;InstanceId&quot;</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">instances</span>
+
+
+<span class="k">def</span> <span class="nf">terminate</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">instance_ids</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">instance_ids</span><span class="p">:</span>
+        <span class="n">ec2</span><span class="o">.</span><span class="n">terminate_instances</span><span class="p">(</span><span class="n">InstanceIds</span><span class="o">=</span><span class="n">instance_ids</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: terminated </span><span class="si">{</span><span class="s1">&#39; &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">instance_ids</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">power_down</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+    <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">([</span><span class="s2">&quot;scontrol&quot;</span><span class="p">,</span> <span class="s2">&quot;update&quot;</span><span class="p">,</span> <span class="sa">f</span><span class="s2">&quot;NodeName=</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;State=POWER_DOWN_FORCE&quot;</span><span class="p">],</span>
+                   <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: handed back to Slurm to power down&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">reap</span><span class="p">(</span><span class="n">nodes</span><span class="p">,</span> <span class="n">instances</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">state</span> <span class="ow">in</span> <span class="n">nodes</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">instance_ids</span> <span class="o">=</span> <span class="n">instances</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="p">[])</span>
+        <span class="k">if</span> <span class="s2">&quot;DRAIN&quot;</span> <span class="ow">in</span> <span class="n">state</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="s2">&quot;DOWN&quot;</span> <span class="ow">in</span> <span class="n">state</span><span class="p">:</span>
+            <span class="n">power_down</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="s2">&quot;POWERED_DOWN&quot;</span> <span class="ow">in</span> <span class="n">state</span><span class="p">:</span>
+            <span class="n">terminate</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">instance_ids</span><span class="p">)</span>
+    <span class="c1"># Whatever is left has no Slurm node with that name</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">instance_ids</span> <span class="ow">in</span> <span class="n">instances</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">terminate</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">instance_ids</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+    <span class="n">instances</span> <span class="o">=</span> <span class="n">cluster_instances</span><span class="p">()</span>  <span class="c1"># EC2 first, then Slurm: see below</span>
+    <span class="n">reap</span><span class="p">(</span><span class="n">slurm_nodes</span><span class="p">(),</span> <span class="n">instances</span><span class="p">)</span>
+</code></pre></div>
+
+<p>The cron file from <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> gets one change, so the reaper's output lands
+in a log on the controller:</p>
+<div class="highlight"><pre><span></span><code>*/20 * * * * root /usr/sbin/slurm_reaper.py &gt;&gt; /var/log/slurm_reaper.log 2&gt;&amp;1
+</code></pre></div>
+
+<p>The reaper reads EC2 first and Slurm second. <code>slurmctld</code> marks a node
+as powering up before running slurm_resume.sh, so by the time the
+reaper reads Slurm's node list, every instance in the EC2 list belongs
+to a node Slurm already counts as powering up or later. Reading in the
+other order, the reaper could see a node as powered down, then see the
+node's brand-new instance, and terminate the instance as a leftover.</p>
+<h1 id="keeping-slurmconf-the-same-on-every-node">Keeping slurm.conf the Same on Every Node</h1>
+<p>slurm.conf changes whenever the cluster changes: a new partition, a
+new instance type for a partition, or a new controller address
+(<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>). Every machine that runs a Slurm daemon or a Slurm command
+reads slurm.conf, so every machine needs the new copy.</p>
+<p>A change goes out in three steps:</p>
+<ol>
+<li>Put the new slurm.conf wherever new machines get slurm.conf at boot (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>), so workers that start later get the new copy.</li>
+<li>Copy the new slurm.conf onto every running machine (the controller, the login nodes, and the workers that are up), with whatever remote command tool the cluster already uses: SSH, AWS Systems Manager's Run Command, or a configuration management tool.</li>
+<li>Run <code>scontrol reconfigure</code> on the controller, which tells <code>slurmctld</code> and every running <code>slurmd</code> to reread slurm.conf. A few changes, which the slurm.conf man page lists, need the daemons restarted instead.</li>
+</ol>
+<p>Slurm also has a configless mode, set with
+<code>SlurmctldParameters=enable_configless</code>, where <code>slurmd</code> and the Slurm
+commands fetch slurm.conf from <code>slurmctld</code> in place of a local copy.
+In configless mode, the controller holds the only copy of slurm.conf,
+and each <code>slurmd</code> needs only the controller's address when the
+<code>slurmd</code> starts.</p>
+<h1 id="next-up">Next Up</h1>
+<p><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> covers the cluster itself: how to define partitions and node
+pools, how to pick instance types and fill in <code>CPUs</code> and <code>RealMemory</code>
+for each instance type, and the limits that keep a partition from
+starting too many instances.</p>
+<h1 id="references">References</h1>
+<ul>
+<li><a href="https://slurm.schedmd.com/power_save.html">Slurm Power Saving Guide</a></li>
+<li><a href="https://slurm.schedmd.com/scontrol.html">scontrol man page</a></li>
+<li><a href="https://slurm.schedmd.com/slurm.conf.html">slurm.conf man page</a></li>
+<li><a href="https://slurm.schedmd.com/configless_slurm.html">Slurm configless mode</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RunInstances.html">EC2 RunInstances API</a></li>
+<li><a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">boto3 retries</a></li>
+</ul></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/python.html">python</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/bash.html">bash</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+
+</div>
+
+
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/bootstrap-3.3.4.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/d3-3.5.5.js"></script><script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/bootstrap-3.3.4.js"></script>
+
+<footer id="contentinfo" class="body">
+<p>&nbsp;</p>
+<p>&nbsp;</p>
+<center>
+	<hr />
+</center>
+<p>&nbsp;</p>
+<p style="text-align: center">
+    <span class="fa-stack fa-lg">
+        <i class="fa fa-square fa-stack-2x" style="color:#000;"></i>
+        <i class="fa fa-terminal fa-stack-1x fa-inverse"></i>
+    </span>
+    Made from the command line with vim by 
+    <a href="http://charlesreid1.com">charlesreid1</a><br />
+    with help from <a href="https://getbootstrap.com/">Bootstrap</a> and <a href="http://getpelican.com">Pelican</a>.
+</p>
+
+<br />
+
+<p style="text-align: center">
+    <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/">
+    <span class="fa-stack fa-lg">
+        <i class="fa fa-square fa-stack-2x" style="color:#000;"></i>
+        <i class="fa fa-creative-commons fa-stack-1x fa-inverse"></i>
+    </span>
+    </a>
+    <br />
+    Licensed under the <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/">Creative Commons Attribution-NonCommercial 4.0 License</a>.
+</p>
+
+<!-- Start of StatCounter Code for Default Guide -->
+<script type="text/javascript">
+var sc_project=11611748;
+var sc_invisible=1;
+var sc_security="9fcba820";
+</script>
+<script type="text/javascript"
+src="https://www.statcounter.com/counter/counter.js"
+async></script>
+
+<noscript><div class="statcounter"><a title="Web Analytics"
+href="http://statcounter.com/" target="_blank"><img
+class="statcounter"
+src="//c.statcounter.com/11611748/0/9fcba820/1/" alt="Web
+Analytics"></a></div></noscript>
+<!-- End of StatCounter Code for Default Guide -->
+</footer><!-- /#contentinfo -->
+</body>
+</html>

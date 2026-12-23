@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+        <title>charlesreid1</title>
+        <meta charset="utf-8" />
+
+        <!--
+        CSS styles
+        -->
+        <link href="https://charlesreid1.github.io/theme/css/bootstrap.css"       rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/slate.css"              rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/font-awesome.css"       rel="stylesheet" type="text/css"/>
+        <link href="https://charlesreid1.github.io/theme/css/pygment-solarized.css"  rel="stylesheet" type="text/css"/>
+
+        <!--
+        my CSS styles
+        -->
+        <link href="https://charlesreid1.github.io/theme/css/main.css"            rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/dox.css"             rel="stylesheet" type="text/css">
+
+
+        <!--
+        include Angular first
+        -->
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/angular-1.3.15.js"></script>
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/skrollr-0.6.29.js"></script>
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/d3-3.5.5.js"></script>
+
+        <!--
+        this seems like a bad idea.
+        but if I don't put jquery first, I get errors about unrecognized $s.
+        -->
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+
+</head>
+<body id="index">
+<nav class="navbar navbar-default">
+    <div class="container-fluid">
+        <div class="navbar-header">
+            <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#myNavbar">
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span> 
+            </button>
+            <a href="https://charlesreid1.github.io" class="navbar-brand">charlesreid1.github.io</a>
+        </div>
+        <div>
+            <div class="collapse navbar-collapse" id="myNavbar">
+                <ul class="nav navbar-nav">
+
+                    <li>
+                        <a href="https://charlesreid1.com/wiki">Wiki</a>
+                    </li>
+                    <li>
+                        <a href="https://git.charlesreid1.com/explore">Git</a>
+                    </li>
+                    <li>
+                        <a href="http://spotify.charlesreid1.com">Music</a>
+                    </li>
+                    <li>
+                        <a href="https://charlesreid1.com/life">Life</a>
+                    </li>
+                    <li>
+                        <a href="https://charlesreid1.github.io">Blog</a>
+                    </li>
+
+                </ul>
+            </div>
+        </div>
+    </div>
+</nav>
+
+
+
+<div class="container">
+
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Slurm on AWS: Part 1: Faking a Data Center
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2024-10-07T12:00:00-07:00" pubdate>Monday 10/07/2024</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#the-problem">The Problem</a></li>
+<li><a href="#power-saving">Power Saving</a></li>
+<li><a href="#cloud-nodes">Cloud Nodes</a></li>
+<li><a href="#controller-and-worker-scripts">Controller and Worker Scripts</a></li>
+<li><a href="#controller-scripts">Controller Scripts</a><ul>
+<li><a href="#slurm_resumesh-and-slurm_suspendsh">slurm_resume.sh and slurm_suspend.sh</a></li>
+<li><a href="#slurm_scalingpy">slurm_scaling.py</a></li>
+</ul>
+</li>
+<li><a href="#worker-user-data">Worker User Data</a></li>
+<li><a href="#the-reaper">The Reaper</a></li>
+<li><a href="#the-lifecycle-of-a-job">The Lifecycle of a Job</a></li>
+<li><a href="#timeouts">Timeouts</a></li>
+<li><a href="#next-up">Next Up</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the first post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done. I ran a cluster built this way at a
+previous job, and this series writes down how it worked.</p>
+<p>The series is divided into four parts:</p>
+<ul>
+<li>Part 1 (this post) - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> - the scripts that glue Slurm to the EC2 API</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> - the cluster itself: partitions, instance types, and node pools</li>
+</ul>
+<p>The code in this post is short sketches of each script, with error
+handling left out. <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> has the full scripts.</p>
+<h1 id="the-problem">The Problem</h1>
+<p>Slurm is a job scheduler for HPC (high-performance computing) clusters.
+Users submit batch jobs with <code>sbatch</code>, and the Slurm controller daemon,
+<code>slurmctld</code>, decides which machines run which jobs. Each worker machine
+runs a Slurm daemon, <code>slurmd</code>, that launches jobs and reports back to the
+controller.</p>
+<p>Slurm was written for clusters in a server room. The configuration file
+<code>slurm.conf</code>, which every machine in the cluster has a copy of, lists
+every node by name, along with its CPU count and memory:</p>
+<div class="highlight"><pre><span></span><code>NodeName=node[001-128] CPUs=32 RealMemory=250000
+PartitionName=batch Nodes=node[001-128] Default=YES State=UP
+</code></pre></div>
+
+<p>A partition is Slurm's name for a queue: a named group of nodes that
+jobs get submitted to.</p>
+<p>Suppose the <code>batch</code> partition needs all 128 nodes during a large batch
+run and almost none on a quiet weekend. In a server room, the 128
+machines sit in the rack either way. On AWS, each EC2 instance is
+billed for as long as the instance runs, whether or not the instance is
+running a job, so the cluster should run 128 instances during the batch
+run and close to zero on the weekend. Slurm has no built-in notion of a
+cloud provider, so the fixed list of 128 node names in <code>slurm.conf</code> has
+to line up with a changing set of EC2 instances.</p>
+<h1 id="power-saving">Power Saving</h1>
+<p>Slurm already has the feature we need. To save electricity in a data
+center, Slurm can power off idle nodes and power them back on when jobs
+show up. The <a href="https://slurm.schedmd.com/power_save.html">Slurm Power Saving Guide</a>
+covers the details. The parts that matter here are a handful of
+settings in <code>slurm.conf</code>:</p>
+<div class="highlight"><pre><span></span><code>ResumeProgram=/usr/sbin/slurm_resume.sh
+SuspendProgram=/usr/sbin/slurm_suspend.sh
+SuspendTime=300
+SuspendTimeout=60
+ResumeTimeout=900
+SuspendExcParts=debug
+</code></pre></div>
+
+<p>When a pending job needs nodes that are powered down, <code>slurmctld</code> runs
+<code>ResumeProgram</code>. When a node has sat idle for <code>SuspendTime</code> seconds,
+<code>slurmctld</code> runs <code>SuspendProgram</code>. Both programs run on the controller
+machine, as the user named by <code>SlurmUser</code> in <code>slurm.conf</code> (here,
+<code>slurm</code>), and both receive one argument: the names of the nodes, written
+as a Slurm hostlist expression like <code>node[001-003,007]</code>.</p>
+<p>Slurm does not care what the two programs do. In a server room they
+might send a wake-on-LAN packet or talk to a power distribution unit.
+On AWS, the resume program creates EC2 instances and the suspend
+program terminates them. Slurm hands over a list of names, then waits
+for those nodes to check in.</p>
+<h1 id="cloud-nodes">Cloud Nodes</h1>
+<p>The second piece is the node state <code>CLOUD</code>:</p>
+<div class="highlight"><pre><span></span><code>NodeName=node[001-128] CPUs=32 RealMemory=250000 State=CLOUD
+</code></pre></div>
+
+<p>A <code>CLOUD</code> node starts out powered down, and the controller does not
+know its network address. For an ordinary node, the address defaults to
+the node name, which the server room's DNS resolves. On AWS, nothing
+resolves <code>node001</code>, and each new instance gets a new private IP
+address. Something has to tell the controller the address of each
+worker after the worker boots; in this cluster, the worker does that
+itself, with <code>scontrol update</code> (see Worker User Data below).</p>
+<p>Put the two pieces together and the controller sees a rack of 128
+powered-down machines named <code>node001</code> through <code>node128</code>, none of which
+exist. When a job needs four of them, the controller runs
+<code>ResumeProgram</code> with four names, and four EC2 instances need to show
+up, boot, take those four names, and start <code>slurmd</code>.</p>
+<h1 id="controller-and-worker-scripts">Controller and Worker Scripts</h1>
+<p>The cluster has two kinds of machines, the controller and the workers,
+and the glue between Slurm and EC2 is split between them:</p>
+<ul>
+<li><strong>Controller</strong>, one long-lived EC2 instance running <code>slurmctld</code>:<ul>
+<li><code>slurm_resume.sh</code>, a Bash script that <code>slurmctld</code> runs as <code>ResumeProgram</code></li>
+<li><code>slurm_suspend.sh</code>, a Bash script that <code>slurmctld</code> runs as <code>SuspendProgram</code></li>
+<li><code>slurm_scaling.py</code>, a Python script that the two Bash scripts call once per node name, and the only script that creates or terminates instances</li>
+<li><code>slurm_reaper.py</code>, a Python script that cron runs every 20 minutes to clean up when Slurm's records and EC2's records disagree</li>
+</ul>
+</li>
+<li><strong>Workers</strong>, short-lived EC2 instances running <code>slurmd</code>:<ul>
+<li>the worker user data, a Bash script stored in the <code>slurm-worker</code> EC2 launch template, which runs once on each new worker at first boot</li>
+</ul>
+</li>
+</ul>
+<p>All four controller scripts live in <code>/usr/sbin/</code> on the controller.
+Nothing on a worker calls the EC2 API to create or terminate
+instances; a worker only reads its own tags.</p>
+<p><img alt="The controller instance holds the Slurm node list, slurmctld, slurm_resume.sh, slurm_suspend.sh, slurm_scaling.py, and slurm_reaper.py. slurmctld runs slurm_resume.sh when a pending job needs powered-down nodes and slurm_suspend.sh when a node is idle for SuspendTime. Both scripts call slurm_scaling.py with a node name and up or down, and slurm_scaling.py calls run_instances and terminate_instances on EC2. slurm_reaper.py, run by cron, reads the node list with scontrol show nodes and reads and terminates EC2 instances. EC2 starts the worker instance, tagged Name=node001, whose user data starts slurmd and registers with slurmctld." src="/images/slurm-aws-concept.svg"></p>
+<p>slurm_scaling.py tags each new instance with two tags: Name, set to
+the Slurm node name, and Cluster, set to the cluster's name. The
+instance for <code>node001</code> carries the tag Name=node001. The scripts keep no other
+record of which instance belongs to which node:</p>
+<ul>
+<li>The worker user data reads the new instance's own Name tag to find out which Slurm node the instance is supposed to be.</li>
+<li>slurm_scaling.py looks up instances by Name and Cluster tags to find the instance to terminate.</li>
+<li>slurm_reaper.py matches Slurm nodes to instances by Name tag.</li>
+</ul>
+<p>The Cluster tag lets several Slurm clusters share one AWS account.
+Each cluster has its own controller and its own <code>slurm.conf</code>, and two
+clusters can both have a node named <code>node001</code>; a Name tag alone would
+let a development cluster's slurm_scaling.py terminate the production
+cluster's <code>node001</code>. Every EC2 lookup in these scripts filters on
+Cluster as well as Name, and the value is the same string as
+<code>ClusterName</code> in that cluster's <code>slurm.conf</code>. The controller's IAM role
+can enforce the same boundary with a condition on the Cluster tag, so
+a bug in one cluster's scripts cannot terminate another cluster's
+instances.</p>
+<p>A suspend terminates the instance and never stops the instance. A
+stopped instance keeps its disk and costs money for storage, and a node
+that comes back from a stop brings back whatever state the last job
+left behind. Every node in this cluster boots from the same machine
+image and starts clean.</p>
+<h1 id="controller-scripts">Controller Scripts</h1>
+<h2 id="slurm_resumesh-and-slurm_suspendsh">slurm_resume.sh and slurm_suspend.sh</h2>
+<p><code>slurmctld</code> runs slurm_resume.sh on the controller, as the <code>slurm</code> user,
+with one hostlist argument. The script expands the hostlist into node
+names with <code>scontrol show hostnames</code> and calls slurm_scaling.py once per
+node name:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/bin/bash</span>
+<span class="c1"># /usr/sbin/slurm_resume.sh, run by slurmctld on the controller</span>
+<span class="nv">LOG</span><span class="o">=</span>/var/log/slurm_scaling.log
+<span class="k">for</span><span class="w"> </span>node_name<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="k">$(</span>scontrol<span class="w"> </span>show<span class="w"> </span>hostnames<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$1</span><span class="s2">&quot;</span><span class="k">)</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;</span><span class="k">$(</span>date<span class="k">)</span><span class="s2"> resume </span><span class="nv">$node_name</span><span class="s2">&quot;</span><span class="w"> </span>&gt;&gt;<span class="w"> </span><span class="nv">$LOG</span>
+<span class="w">    </span>/usr/sbin/slurm_scaling.py<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$node_name</span><span class="s2">&quot;</span><span class="w"> </span>up<span class="w"> </span>&gt;&gt;<span class="w"> </span><span class="nv">$LOG</span><span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span>
+<span class="k">done</span>
+</code></pre></div>
+
+<p>slurm_suspend.sh is the same script with <code>resume</code> changed to <code>suspend</code>
+and <code>up</code> changed to <code>down</code>. <code>slurmctld</code> does not record the output of
+either program, so both scripts append to <code>/var/log/slurm_scaling.log</code>
+on the controller, including any EC2 API errors from slurm_scaling.py.
+The controller's setup creates that log file and makes the <code>slurm</code> user
+its owner. When a node never comes up, <code>/var/log/slurm_scaling.log</code> on
+the controller is the first place to look.</p>
+<h2 id="slurm_scalingpy">slurm_scaling.py</h2>
+<p>slurm_scaling.py takes a node name and the word <code>up</code> or <code>down</code>. The
+sketch below uses boto3, the AWS SDK (software development kit) for
+Python. boto3 gets its AWS credentials from the controller's IAM
+(Identity and Access Management) instance role, which allows the EC2
+calls below:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="c1"># /usr/sbin/slurm_scaling.py NODE_NAME up|down</span>
+<span class="kn">import</span> <span class="nn">sys</span>
+<span class="kn">import</span> <span class="nn">boto3</span>
+
+<span class="n">ec2</span> <span class="o">=</span> <span class="n">boto3</span><span class="o">.</span><span class="n">client</span><span class="p">(</span><span class="s2">&quot;ec2&quot;</span><span class="p">)</span>
+<span class="n">CLUSTER</span> <span class="o">=</span> <span class="s2">&quot;example&quot;</span>  <span class="c1"># same as ClusterName in slurm.conf</span>
+
+<span class="k">def</span> <span class="nf">pick_instance</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="c1"># Every node in the single batch partition is the same instance type</span>
+    <span class="k">return</span> <span class="s2">&quot;r7i.8xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span>  <span class="c1"># instance type, use spot</span>
+
+<span class="k">def</span> <span class="nf">instances_tagged</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="c1"># Every instance for this node that is not terminated</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">ec2</span><span class="o">.</span><span class="n">describe_instances</span><span class="p">(</span><span class="n">Filters</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;tag:Name&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="n">node_name</span><span class="p">]},</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;tag:Cluster&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="n">CLUSTER</span><span class="p">]},</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;instance-state-name&quot;</span><span class="p">,</span>
+         <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;pending&quot;</span><span class="p">,</span> <span class="s2">&quot;running&quot;</span><span class="p">,</span> <span class="s2">&quot;stopping&quot;</span><span class="p">,</span> <span class="s2">&quot;stopped&quot;</span><span class="p">]},</span>
+    <span class="p">])</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">response</span><span class="p">[</span><span class="s2">&quot;Reservations&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">r</span><span class="p">[</span><span class="s2">&quot;Instances&quot;</span><span class="p">]]</span>
+
+<span class="k">def</span> <span class="nf">up</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="n">instances</span> <span class="o">=</span> <span class="n">instances_tagged</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">i</span><span class="p">[</span><span class="s2">&quot;State&quot;</span><span class="p">][</span><span class="s2">&quot;Name&quot;</span><span class="p">]</span> <span class="o">==</span> <span class="s2">&quot;pending&quot;</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">instances</span><span class="p">):</span>
+        <span class="k">return</span>  <span class="c1"># an instance for this node is already starting</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">instances</span><span class="p">:</span>
+        <span class="c1"># leftover instance from an earlier failure</span>
+        <span class="n">ec2</span><span class="o">.</span><span class="n">terminate_instances</span><span class="p">(</span><span class="n">InstanceIds</span><span class="o">=</span><span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="s2">&quot;InstanceId&quot;</span><span class="p">]])</span>
+    <span class="n">instance_type</span><span class="p">,</span> <span class="n">use_spot</span> <span class="o">=</span> <span class="n">pick_instance</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+    <span class="n">tags</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;Key&quot;</span><span class="p">:</span> <span class="s2">&quot;Name&quot;</span><span class="p">,</span> <span class="s2">&quot;Value&quot;</span><span class="p">:</span> <span class="n">node_name</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">&quot;Key&quot;</span><span class="p">:</span> <span class="s2">&quot;Cluster&quot;</span><span class="p">,</span> <span class="s2">&quot;Value&quot;</span><span class="p">:</span> <span class="n">CLUSTER</span><span class="p">}]</span>
+    <span class="n">request</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+        <span class="n">LaunchTemplate</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;LaunchTemplateName&quot;</span><span class="p">:</span> <span class="s2">&quot;slurm-worker&quot;</span><span class="p">},</span>
+        <span class="n">InstanceType</span><span class="o">=</span><span class="n">instance_type</span><span class="p">,</span>
+        <span class="n">MinCount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">MaxCount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+        <span class="n">TagSpecifications</span><span class="o">=</span><span class="p">[{</span><span class="s2">&quot;ResourceType&quot;</span><span class="p">:</span> <span class="s2">&quot;instance&quot;</span><span class="p">,</span> <span class="s2">&quot;Tags&quot;</span><span class="p">:</span> <span class="n">tags</span><span class="p">}],</span>
+    <span class="p">)</span>
+    <span class="k">if</span> <span class="n">use_spot</span><span class="p">:</span>
+        <span class="n">request</span><span class="p">[</span><span class="s2">&quot;InstanceMarketOptions&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;MarketType&quot;</span><span class="p">:</span> <span class="s2">&quot;spot&quot;</span><span class="p">}</span>
+    <span class="n">ec2</span><span class="o">.</span><span class="n">run_instances</span><span class="p">(</span><span class="o">**</span><span class="n">request</span><span class="p">)</span>
+
+<span class="k">def</span> <span class="nf">down</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">instances_tagged</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+        <span class="n">ec2</span><span class="o">.</span><span class="n">terminate_instances</span><span class="p">(</span><span class="n">InstanceIds</span><span class="o">=</span><span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="s2">&quot;InstanceId&quot;</span><span class="p">]])</span>
+
+<span class="n">node_name</span><span class="p">,</span> <span class="n">command</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+<span class="k">if</span> <span class="n">command</span> <span class="o">==</span> <span class="s2">&quot;up&quot;</span><span class="p">:</span>
+    <span class="n">up</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+<span class="k">elif</span> <span class="n">command</span> <span class="o">==</span> <span class="s2">&quot;down&quot;</span><span class="p">:</span>
+    <span class="n">down</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+</code></pre></div>
+
+<p><code>up</code> terminates any leftover instance for the node before starting a
+new instance, so two instances never claim one Slurm node.</p>
+<p><code>pick_instance</code> is where the instance type gets chosen. Slurm passes
+nothing but node names, so slurm_scaling.py has to decide which EC2
+instance type each node becomes, and whether to request a spot instance
+(spare EC2 capacity sold at a discount, which AWS can take back with
+two minutes' warning) or an on-demand instance (full price, never taken
+back). With one partition, one hardcoded line does the job. The <code>CPUs</code>
+and <code>RealMemory</code> values in <code>slurm.conf</code> play no part in this choice:
+Slurm uses those values to decide how many jobs fit on a node, AWS never
+sees them, and keeping them in step with the instance type is the
+cluster administrator's job. <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> covers picking instance types for
+many partitions.</p>
+<p>The <code>slurm-worker</code> launch template holds everything shared by all
+workers: the machine image, network, security groups, disk, IAM role,
+and the worker user data.</p>
+<h1 id="worker-user-data">Worker User Data</h1>
+<p>EC2 user data is a shell script, supplied by whoever launches the
+instance, that runs as root when the instance first boots. The worker
+user data is stored in the <code>slurm-worker</code> launch template, so every
+worker that slurm_scaling.py starts runs the same script.</p>
+<p>Slurm knows nothing about the instance until the worker user data
+connects the instance to the controller. The sketch below is that part
+of the script. The script asks the instance metadata service, an HTTP
+endpoint at <code>169.254.169.254</code> that every EC2 instance can query for
+facts about itself, for the instance ID, region, and private hostname;
+the first <code>curl</code> call gets a session token, which the metadata service
+requires on every later request. The script then reads the instance's
+Name tag, which slurm_scaling.py set to the Slurm node name:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/bin/bash</span>
+<span class="c1"># Worker user data, stored in the slurm-worker launch template.</span>
+<span class="c1"># Runs as root on each new worker instance at first boot.</span>
+<span class="nv">IMDS</span><span class="o">=</span>http://169.254.169.254/latest
+<span class="nv">TOKEN</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>PUT<span class="w"> </span><span class="nv">$IMDS</span>/api/token<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-H<span class="w"> </span><span class="s2">&quot;X-aws-ec2-metadata-token-ttl-seconds: 300&quot;</span><span class="k">)</span>
+meta<span class="o">()</span><span class="w"> </span><span class="o">{</span><span class="w"> </span>curl<span class="w"> </span>-s<span class="w"> </span>-H<span class="w"> </span><span class="s2">&quot;X-aws-ec2-metadata-token: </span><span class="nv">$TOKEN</span><span class="s2">&quot;</span><span class="w"> </span><span class="nv">$IMDS</span>/meta-data/<span class="nv">$1</span><span class="p">;</span><span class="w"> </span><span class="o">}</span>
+
+<span class="nv">INSTANCE_ID</span><span class="o">=</span><span class="k">$(</span>meta<span class="w"> </span>instance-id<span class="k">)</span>
+<span class="nv">REGION</span><span class="o">=</span><span class="k">$(</span>meta<span class="w"> </span>placement/region<span class="k">)</span>
+<span class="nv">NODE_NAME</span><span class="o">=</span><span class="k">$(</span>aws<span class="w"> </span>ec2<span class="w"> </span>describe-tags<span class="w"> </span>--region<span class="w"> </span><span class="nv">$REGION</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--filters<span class="w"> </span><span class="s2">&quot;Name=resource-id,Values=</span><span class="nv">$INSTANCE_ID</span><span class="s2">&quot;</span><span class="w"> </span><span class="s2">&quot;Name=key,Values=Name&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--query<span class="w"> </span><span class="s1">&#39;Tags[0].Value&#39;</span><span class="w"> </span>--output<span class="w"> </span>text<span class="k">)</span>
+
+hostnamectl<span class="w"> </span>set-hostname<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$NODE_NAME</span><span class="s2">&quot;</span>
+
+<span class="c1"># Part 3: mount shared filesystems, create users,</span>
+<span class="c1"># install the MUNGE key and slurm.conf</span>
+
+systemctl<span class="w"> </span>start<span class="w"> </span>slurmd
+scontrol<span class="w"> </span>update<span class="w"> </span><span class="nv">NodeName</span><span class="o">=</span><span class="s2">&quot;</span><span class="nv">$NODE_NAME</span><span class="s2">&quot;</span><span class="w"> </span><span class="nv">NodeAddr</span><span class="o">=</span><span class="s2">&quot;</span><span class="k">$(</span>meta<span class="w"> </span>local-hostname<span class="k">)</span><span class="s2">&quot;</span>
+</code></pre></div>
+
+<p>The <code>aws ec2 describe-tags</code> call needs the worker's IAM role to allow
+<code>ec2:DescribeTags</code>.</p>
+<p>The last line runs on the worker, as root, and sends a request over the
+network to <code>slurmctld</code> on the controller. The request sets the
+<code>NodeAddr</code> that the Cloud Nodes section says the controller lacks, and
+from then on the controller can reach the worker's <code>slurmd</code> and send it
+jobs. <code>scontrol</code> on the worker finds the controller through the
+worker's copy of <code>slurm.conf</code>, and <code>slurmctld</code> trusts the request
+because the worker has the cluster's MUNGE key (MUNGE is the shared-key
+authentication service Slurm daemons use to trust each other). <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>
+covers the rest of the worker user data, including where those two
+files come from.</p>
+<h1 id="the-reaper">The Reaper</h1>
+<p>Slurm's power saving assumes a powered-off machine stays in the rack
+until Slurm turns the machine back on. On AWS, instances disappear and
+misbehave on their own: AWS reclaims spot instances, an API call in
+slurm_scaling.py fails partway through, or a worker boots and never
+registers. Each of these leaves Slurm's picture of the cluster out of
+step with what EC2 is running.</p>
+<p>The reaper is a Python script on the controller,
+<code>/usr/sbin/slurm_reaper.py</code>, which cron runs every 20 minutes, as root,
+from this line in <code>/etc/cron.d/slurm_reaper</code> on the controller:</p>
+<div class="highlight"><pre><span></span><code>*/20 * * * * root /usr/sbin/slurm_reaper.py
+</code></pre></div>
+
+<p>The reaper reads Slurm's node list with <code>scontrol show nodes</code> and EC2's
+instance list with a <code>describe_instances</code> call filtered on the
+Cluster tag, then matches the two lists by Name tag. The block below
+gives the reaper's logic in pseudocode, and <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> has the real script:</p>
+<div class="highlight"><pre><span></span><code>nodes = scontrol show nodes
+instances = running EC2 instances with tag Cluster=example
+for instance in instances:
+    node = the Slurm node named by the instance&#39;s Name tag
+    if there is no such node, or node is powered down:
+        terminate(instance)       # costs money, does no work
+for node in nodes:
+    if node is down and no instance has its name:
+        scontrol update: reset node to powered down
+</code></pre></div>
+
+<p>The two loops cover the two kinds of drift. An instance with no working
+Slurm node behind it is wasted money. A Slurm node marked down with no
+instance behind it is lost capacity, because the controller will not
+schedule jobs onto a down node until someone resets it. Without the
+reaper, both kinds of drift pile up, and over a few weeks partitions
+lose nodes and the AWS bill grows.</p>
+<h1 id="the-lifecycle-of-a-job">The Lifecycle of a Job</h1>
+<p>The sequence diagram below follows one job from <code>sbatch</code> to
+termination:</p>
+<p><img alt="A sequence diagram with five participants: the user, slurmctld on the controller, the controller scripts slurm_resume.sh, slurm_suspend.sh, and slurm_scaling.py, EC2, and the worker instance. The user runs sbatch. slurmctld runs ResumeProgram with a hostlist. The controller scripts call run_instances with a Name tag per node. EC2 boots the worker from the launch template. The worker user data reads the instance's Name tag, sets the hostname, and starts slurmd, then runs scontrol update to send slurmctld the worker's address. slurmctld starts the job on the worker, and the worker reports the job finished. After the node sits idle for SuspendTime seconds, slurmctld runs SuspendProgram, and the controller scripts call terminate_instances." src="/images/slurm-aws-job-lifecycle.svg"></p>
+<p>From one node's point of view, the same lifecycle is a set of states.
+The <code>sinfo</code> command shows them with a suffix on the state name: <code>~</code> for
+powered down, <code>#</code> for powering up, and <code>%</code> for powering down.</p>
+<p><img alt="A state diagram for one node. A powered-down node (idle~) moves to powering up (alloc#) when a job needs the node. Powering up moves to allocated when slurmd registers, or to down when there is no registration within ResumeTimeout. Allocated moves to idle when the job finishes, and idle moves back to allocated for the next job. Idle moves to powering down (idle%) after SuspendTime, and powering down moves to powered down after SuspendTimeout. The reaper resets a down node to powered down." src="/images/slurm-aws-node-states.svg"></p>
+<h1 id="timeouts">Timeouts</h1>
+<p>Three settings control the timing:</p>
+<ul>
+<li><code>SuspendTime=300</code>: a node idle for five minutes gets terminated. A shorter time saves money between jobs; a longer time saves boot time when jobs arrive in waves.</li>
+<li><code>SuspendTimeout=60</code>: after running slurm_suspend.sh, the controller waits a minute before treating the node as powered off and available to resume.</li>
+<li><code>ResumeTimeout=900</code>: a resumed node has 15 minutes to register. EC2 needs a minute or two to start an instance, and the worker user data needs several more to mount filesystems and start <code>slurmd</code>.</li>
+</ul>
+<p>If a node does not register within <code>ResumeTimeout</code>, the controller
+marks the node down and requeues the job, which then waits for another
+node. A <code>ResumeTimeout</code> that is too short turns every slow boot into a
+down node for the reaper to clean up.</p>
+<p><code>SuspendExcParts=debug</code> keeps the <code>debug</code> partition from ever powering
+down. The <code>debug</code> partition's one node is the controller itself, an
+ordinary node with a fixed address and no <code>CLOUD</code> state, and without
+the exclusion <code>slurmctld</code> would run slurm_suspend.sh on the controller's
+own node name.</p>
+<h1 id="next-up">Next Up</h1>
+<p><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> covers storage: the login node
+where users submit jobs, the shared and scratch filesystems
+that the workers mount, and how data gets from S3 to the workers.</p>
+<h1 id="references">References</h1>
+<ul>
+<li><a href="https://slurm.schedmd.com/power_save.html">Slurm Power Saving Guide</a></li>
+<li><a href="https://slurm.schedmd.com/slurm.conf.html">slurm.conf man page</a></li>
+<li><a href="https://slurm.schedmd.com/scontrol.html">scontrol man page</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RunInstances.html">EC2 RunInstances API</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-spot-instances.html">EC2 spot instances</a></li>
+</ul></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/python.html">python</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/bash.html">bash</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+
+</div>
+
+
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/bootstrap-3.3.4.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/d3-3.5.5.js"></script><script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/bootstrap-3.3.4.js"></script>
+
+<footer id="contentinfo" class="body">
+<p>&nbsp;</p>
+<p>&nbsp;</p>
+<center>
+	<hr />
+</center>
+<p>&nbsp;</p>
+<p style="text-align: center">
+    <span class="fa-stack fa-lg">
+        <i class="fa fa-square fa-stack-2x" style="color:#000;"></i>
+        <i class="fa fa-terminal fa-stack-1x fa-inverse"></i>
+    </span>
+    Made from the command line with vim by 
+    <a href="http://charlesreid1.com">charlesreid1</a><br />
+    with help from <a href="https://getbootstrap.com/">Bootstrap</a> and <a href="http://getpelican.com">Pelican</a>.
+</p>
+
+<br />
+
+<p style="text-align: center">
+    <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/">
+    <span class="fa-stack fa-lg">
+        <i class="fa fa-square fa-stack-2x" style="color:#000;"></i>
+        <i class="fa fa-creative-commons fa-stack-1x fa-inverse"></i>
+    </span>
+    </a>
+    <br />
+    Licensed under the <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/">Creative Commons Attribution-NonCommercial 4.0 License</a>.
+</p>
+
+<!-- Start of StatCounter Code for Default Guide -->
+<script type="text/javascript">
+var sc_project=11611748;
+var sc_invisible=1;
+var sc_security="9fcba820";
+</script>
+<script type="text/javascript"
+src="https://www.statcounter.com/counter/counter.js"
+async></script>
+
+<noscript><div class="statcounter"><a title="Web Analytics"
+href="http://statcounter.com/" target="_blank"><img
+class="statcounter"
+src="//c.statcounter.com/11611748/0/9fcba820/1/" alt="Web
+Analytics"></a></div></noscript>
+<!-- End of StatCounter Code for Default Guide -->
+</footer><!-- /#contentinfo -->
+</body>
+</html>

@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+        <title>charlesreid1</title>
+        <meta charset="utf-8" />
+
+        <!--
+        CSS styles
+        -->
+        <link href="https://charlesreid1.github.io/theme/css/bootstrap.css"       rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/slate.css"              rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/font-awesome.css"       rel="stylesheet" type="text/css"/>
+        <link href="https://charlesreid1.github.io/theme/css/pygment-solarized.css"  rel="stylesheet" type="text/css"/>
+
+        <!--
+        my CSS styles
+        -->
+        <link href="https://charlesreid1.github.io/theme/css/main.css"            rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/dox.css"             rel="stylesheet" type="text/css">
+
+
+        <!--
+        include Angular first
+        -->
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/angular-1.3.15.js"></script>
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/skrollr-0.6.29.js"></script>
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/d3-3.5.5.js"></script>
+
+        <!--
+        this seems like a bad idea.
+        but if I don't put jquery first, I get errors about unrecognized $s.
+        -->
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+
+</head>
+<body id="index">
+<nav class="navbar navbar-default">
+    <div class="container-fluid">
+        <div class="navbar-header">
+            <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#myNavbar">
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span> 
+            </button>
+            <a href="https://charlesreid1.github.io" class="navbar-brand">charlesreid1.github.io</a>
+        </div>
+        <div>
+            <div class="collapse navbar-collapse" id="myNavbar">
+                <ul class="nav navbar-nav">
+
+                    <li>
+                        <a href="https://charlesreid1.com/wiki">Wiki</a>
+                    </li>
+                    <li>
+                        <a href="https://git.charlesreid1.com/explore">Git</a>
+                    </li>
+                    <li>
+                        <a href="http://spotify.charlesreid1.com">Music</a>
+                    </li>
+                    <li>
+                        <a href="https://charlesreid1.com/life">Life</a>
+                    </li>
+                    <li>
+                        <a href="https://charlesreid1.github.io">Blog</a>
+                    </li>
+
+                </ul>
+            </div>
+        </div>
+    </div>
+</nav>
+
+
+
+<div class="container">
+
+    <div class="v50"></div>
+
+    <div class="row">
+        <div class="col-md-12 col-centered" style="text-align: center;">
+            <div class="cosmojumbo">
+                <h1 class="jumbojumbo">Tag: ec2</h1>
+            </div>
+        </div>
+    </div>
+
+    <div class="v50"></div>
+
+    <div>
+
+
+
+<hr/ >
+
+<header>
+<div class="row">
+    <div class="col-md-12">
+
+        <!-- only the header is centered. -->
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Slurm on AWS: Part 5: Partitions, Instance Types, and Node Pools
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2024-11-04T12:00:00-08:00" pubdate>Monday 11/04/2024</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+</div>
+</header>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-8 col-centered" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#node-definitions">Node Definitions</a></li>
+<li><a href="#partitions-and-node-pools">Partitions and Node Pools</a><ul>
+<li><a href="#several-sizes-in-one-partition">Several Sizes in One Partition</a></li>
+<li><a href="#spot-and-on-demand-partitions">Spot and On-Demand Partitions</a></li>
+<li><a href="#partitions-per-workload">Partitions per Workload</a></li>
+</ul>
+</li>
+<li><a href="#limits">Limits</a></li>
+<li><a href="#scheduling-settings">Scheduling Settings</a></li>
+<li><a href="#changing-a-pools-instance-type">Changing a Pool's Instance Type</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the last post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done.</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting …</li></ul></div>
+        <br />
+        <br />
+        <footer>
+            <a rel="full-article" href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Read On &crarr;</a>
+        </footer>
+
+    </div>
+</div>
+
+
+
+<div class="v20"></div>
+
+
+
+<div class="row">
+    <div class="col-md-8 col-centered" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+
+<div class="v200"></div>
+
+
+<hr/ >
+
+<header>
+<div class="row">
+    <div class="col-md-12">
+
+        <!-- only the header is centered. -->
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Slurm on AWS: Part 4: The Scaling Scripts
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2024-10-28T12:00:00-07:00" pubdate>Monday 10/28/2024</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+</div>
+</header>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-8 col-centered" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#script-locations-and-permissions">Script Locations and Permissions</a></li>
+<li><a href="#resume-and-suspend-scripts">Resume and Suspend Scripts</a></li>
+<li><a href="#the-scaling-script">The Scaling Script</a></li>
+<li><a href="#the-reaper">The Reaper</a></li>
+<li><a href="#keeping-slurmconf-the-same-on-every-node">Keeping slurm.conf the Same on Every Node</a></li>
+<li><a href="#next-up">Next Up</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the fourth post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done.</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller …</li></ul></div>
+        <br />
+        <br />
+        <footer>
+            <a rel="full-article" href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Read On &crarr;</a>
+        </footer>
+
+    </div>
+</div>
+
+
+
+<div class="v20"></div>
+
+
+
+<div class="row">
+    <div class="col-md-8 col-centered" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/python.html">python</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/bash.html">bash</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+
+<div class="v200"></div>
+
+
+<hr/ >
+
+<header>
+<div class="row">
+    <div class="col-md-12">
+
+        <!-- only the header is centered. -->
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Slurm on AWS: Part 3: Controllers and Workers
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2024-10-21T12:00:00-07:00" pubdate>Monday 10/21/2024</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+</div>
+</header>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-8 col-centered" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#two-kinds-of-machine">Two Kinds of Machine</a></li>
+<li><a href="#the-controller">The Controller</a></li>
+<li><a href="#setup-on-every-machine">Setup on Every Machine</a></li>
+<li><a href="#worker-user-data">Worker User Data</a></li>
+<li><a href="#one-cluster-per-environment">One Cluster per Environment</a></li>
+<li><a href="#machine-image">Machine Image</a></li>
+<li><a href="#instance-types-for-many-partitions">Instance Types for Many Partitions</a></li>
+<li><a href="#next-up">Next Up</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the third post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done.</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li>Part 3 (this …</li></ul></div>
+        <br />
+        <br />
+        <footer>
+            <a rel="full-article" href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Read On &crarr;</a>
+        </footer>
+
+    </div>
+</div>
+
+
+
+<div class="v20"></div>
+
+
+
+<div class="row">
+    <div class="col-md-8 col-centered" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/bash.html">bash</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+
+<div class="v200"></div>
+
+
+<hr/ >
+
+<header>
+<div class="row">
+    <div class="col-md-12">
+
+        <!-- only the header is centered. -->
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Slurm on AWS: Part 2: Storage
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2024-10-14T12:00:00-07:00" pubdate>Monday 10/14/2024</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+</div>
+</header>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-8 col-centered" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#login-node">Login Node</a></li>
+<li><a href="#shared-filesystem">Shared Filesystem</a></li>
+<li><a href="#scratch-filesystem">Scratch Filesystem</a></li>
+<li><a href="#data-in-s3">Data in S3</a></li>
+<li><a href="#worker-disks">Worker Disks</a></li>
+<li><a href="#mounts-on-each-machine">Mounts on Each Machine</a></li>
+<li><a href="#next-up">Next Up</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the second post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done.</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li>Part 2 (this post) - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the …</li></ul></div>
+        <br />
+        <br />
+        <footer>
+            <a rel="full-article" href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Read On &crarr;</a>
+        </footer>
+
+    </div>
+</div>
+
+
+
+<div class="v20"></div>
+
+
+
+<div class="row">
+    <div class="col-md-8 col-centered" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+
+<div class="v200"></div>
+
+
+<hr/ >
+
+<header>
+<div class="row">
+    <div class="col-md-12">
+
+        <!-- only the header is centered. -->
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Slurm on AWS: Part 1: Faking a Data Center
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2024-10-07T12:00:00-07:00" pubdate>Monday 10/07/2024</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+</div>
+</header>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-8 col-centered" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#the-problem">The Problem</a></li>
+<li><a href="#power-saving">Power Saving</a></li>
+<li><a href="#cloud-nodes">Cloud Nodes</a></li>
+<li><a href="#controller-and-worker-scripts">Controller and Worker Scripts</a></li>
+<li><a href="#controller-scripts">Controller Scripts</a><ul>
+<li><a href="#slurm_resumesh-and-slurm_suspendsh">slurm_resume.sh and slurm_suspend.sh</a></li>
+<li><a href="#slurm_scalingpy">slurm_scaling.py</a></li>
+</ul>
+</li>
+<li><a href="#worker-user-data">Worker User Data</a></li>
+<li><a href="#the-reaper">The Reaper</a></li>
+<li><a href="#the-lifecycle-of-a-job">The Lifecycle of a Job</a></li>
+<li><a href="#timeouts">Timeouts</a></li>
+<li><a href="#next-up">Next Up</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the first post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done. I ran a cluster built this way at a
+previous job, and this series writes down how it worked.</p>
+<p>The series is divided into four …</p></div>
+        <br />
+        <br />
+        <footer>
+            <a rel="full-article" href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Read On &crarr;</a>
+        </footer>
+
+    </div>
+</div>
+
+
+
+<div class="v20"></div>
+
+
+
+<div class="row">
+    <div class="col-md-8 col-centered" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/python.html">python</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/bash.html">bash</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+
+<div class="v200"></div>
+
+
+
+    </div>
+
+</div>
+
+
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/bootstrap-3.3.4.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/d3-3.5.5.js"></script><script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/bootstrap-3.3.4.js"></script>
+
+<footer id="contentinfo" class="body">
+<p>&nbsp;</p>
+<p>&nbsp;</p>
+<center>
+	<hr />
+</center>
+<p>&nbsp;</p>
+<p style="text-align: center">
+    <span class="fa-stack fa-lg">
+        <i class="fa fa-square fa-stack-2x" style="color:#000;"></i>
+        <i class="fa fa-terminal fa-stack-1x fa-inverse"></i>
+    </span>
+    Made from the command line with vim by 
+    <a href="http://charlesreid1.com">charlesreid1</a><br />
+    with help from <a href="https://getbootstrap.com/">Bootstrap</a> and <a href="http://getpelican.com">Pelican</a>.
+</p>
+
+<br />
+
+<p style="text-align: center">
+    <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/">
+    <span class="fa-stack fa-lg">
+        <i class="fa fa-square fa-stack-2x" style="color:#000;"></i>
+        <i class="fa fa-creative-commons fa-stack-1x fa-inverse"></i>
+    </span>
+    </a>
+    <br />
+    Licensed under the <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/">Creative Commons Attribution-NonCommercial 4.0 License</a>.
+</p>
+
+<!-- Start of StatCounter Code for Default Guide -->
+<script type="text/javascript">
+var sc_project=11611748;
+var sc_invisible=1;
+var sc_security="9fcba820";
+</script>
+<script type="text/javascript"
+src="https://www.statcounter.com/counter/counter.js"
+async></script>
+
+<noscript><div class="statcounter"><a title="Web Analytics"
+href="http://statcounter.com/" target="_blank"><img
+class="statcounter"
+src="//c.statcounter.com/11611748/0/9fcba820/1/" alt="Web
+Analytics"></a></div></noscript>
+<!-- End of StatCounter Code for Default Guide -->
+</footer><!-- /#contentinfo -->
+</body>
+</html>

@@ -99,18 +99,18 @@
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
-                Two Burp Suite Extensions Worth Installing: JWT Editor and Hackvertor
+                Slurm on AWS: Part 4: The Scaling Scripts
             </b></h1>
         
             <p class="lead">
                 Posted 
-                <time datetime="2023-06-04T20:30:00-07:00" pubdate>Sunday 06/04/2023</time>
+                <time datetime="2024-10-28T12:00:00-07:00" pubdate>Monday 10/28/2024</time>
                 in 
-                <a href="https://charlesreid1.github.io/category/security.html">Security</a>
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
                 </p>
             <p>
             <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/two-burp-suite-extensions-worth-installing-jwt-editor-and-hackvertor.html">permalink</a>
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">permalink</a>
             </span>
             </p>
         </div>
@@ -127,70 +127,310 @@
 <div class="row">
     <div class="col-md-12" style="text-align: left;">
 
-        <div class="entry-content"><p>Short post, high signal-to-noise. If you're using
-<a href="https://charlesreid1.com/wiki/Burp_Suite">Burp Suite</a> for web security
-testing, there are two extensions we install on every fresh Burp
-installation before doing anything else. Both are free, both are in the
-official BApp Store, both take about thirty seconds to install, and both
-will save you hours the first time you need them.</p>
-<p>Wiki reference:
-<a href="https://charlesreid1.com/wiki/Burp_Suite/Extensions">Burp Suite/Extensions</a>.</p>
-<h2 id="how-to-install-bapp-store-extensions">How To Install BApp Store Extensions</h2>
-<p>For anyone who hasn't installed a Burp extension before:</p>
-<ol>
-<li>In Burp, go to Extensions → BApp Store</li>
-<li>Search for the extension name</li>
-<li>Click "Install"</li>
-<li>Wait for it to appear in the Installed tab</li>
-</ol>
-<p>You can also install manually from a JAR file: Extensions → BApp Store →
-Manual install at the bottom, pick the file, click Open.</p>
-<h2 id="extension-1-jwt-editor">Extension 1: JWT Editor</h2>
-<p><a href="https://portswigger.net/bappstore/26aaa5ded2f74beea19e2ed8345a93dd">JWT Editor on the BApp Store</a></p>
-<p>JWT Editor lets you view and edit the contents of JSON Web Tokens
-in-flight. If a request contains a JWT in an <code>Authorization: Bearer ...</code>
-header or a cookie, JWT Editor gives you a tab that shows the decoded
-header and payload, lets you edit either one, and re-encodes and re-signs
-the token on the way out.</p>
-<p>Why it matters: JWTs are opaque strings of base64 to the naked eye. If
-you want to test what happens when the <code>role</code> claim in the payload
-changes from <code>user</code> to <code>admin</code>, or what the server does when you swap
-the signing algorithm from <code>RS256</code> to <code>none</code>, JWT Editor is the tool.</p>
-<p>Without it: you're manually base64-decoding, editing JSON in a text
-editor, base64-encoding, and pasting the result back into the request.
-Every time. For every request.</p>
-<p>With it: you edit the JSON in a form, and Burp handles the rest.</p>
-<h2 id="extension-2-hackvertor">Extension 2: Hackvertor</h2>
-<p><a href="https://portswigger.net/bappstore/65033cbd2c344fbabe57ac060b5dd100">Hackvertor on the BApp Store</a></p>
-<p>Hackvertor is a tag-based conversion tool. You write tags in your request
-payloads that get expanded before the request goes out - things like
-URL-encode this, base64-encode that, MD5-hash the other thing, ROT13
-the result, and so on. Tags can be nested and chained.</p>
-<p>The killer feature is bypassing weak Web Application Firewalls. Many WAFs
-look for specific attack patterns - the literal string <code>UNION SELECT</code>,
-for example, or the literal string <code>&lt;script&gt;</code>. Hackvertor lets you write
-your payload once, then wrap it in a chain of encoding tags that produces
-a request the WAF doesn't recognize but the target application still
-parses correctly.</p>
-<p>If you're doing any serious SQL injection or XSS testing against
-real-world targets, Hackvertor turns "the WAF blocked me" into "the WAF
-blocked one shape of my payload."</p>
-<h2 id="other-extensions-worth-knowing-about">Other Extensions Worth Knowing About</h2>
-<p>We won't cover them here, but a few more from the BApp Store that come
-up regularly:</p>
-<ul>
-<li><strong>Autorize</strong> - automated access control testing</li>
-<li><strong>Turbo Intruder</strong> - much faster than the built-in Intruder for
-  high-request-count attacks</li>
-<li><strong>Logger++</strong> - richer request logging than the built-in HTTP history</li>
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#script-locations-and-permissions">Script Locations and Permissions</a></li>
+<li><a href="#resume-and-suspend-scripts">Resume and Suspend Scripts</a></li>
+<li><a href="#the-scaling-script">The Scaling Script</a></li>
+<li><a href="#the-reaper">The Reaper</a></li>
+<li><a href="#keeping-slurmconf-the-same-on-every-node">Keeping slurm.conf the Same on Every Node</a></li>
+<li><a href="#next-up">Next Up</a></li>
+<li><a href="#references">References</a></li>
 </ul>
-<p>Our full list, with notes on when each one matters, is on the
-<a href="https://charlesreid1.com/wiki/Burp_Suite/Extensions">Burp Suite/Extensions</a>
-wiki page.</p>
-<h2 id="references">References</h2>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the fourth post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done.</p>
 <ul>
-<li>Our wiki: <a href="https://charlesreid1.com/wiki/Burp_Suite/Extensions">Burp Suite/Extensions</a></li>
-<li><a href="https://portswigger.net/bappstore">Burp Suite BApp Store</a></li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
+<li>Part 4 (this post) - the scripts that glue Slurm to the EC2 API</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> - the cluster itself: partitions, instance types, and node pools</li>
+</ul>
+<p><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> sketched four scripts with the error handling left out. This
+post shows complete versions of the resume and suspend scripts, the
+scaling script, and the reaper, then covers keeping slurm.conf the
+same on every node.</p>
+<h1 id="script-locations-and-permissions">Script Locations and Permissions</h1>
+<p>All four scripts live in <code>/usr/sbin/</code> on the controller. None of the
+scripts runs on a worker or on the login node.</p>
+<ul>
+<li><strong>slurm_resume.sh and slurm_suspend.sh:</strong> run by <code>slurmctld</code> as the <code>slurm</code> user, the user named by <code>SlurmUser</code> in slurm.conf.</li>
+<li><strong>slurm_scaling.py:</strong> run by slurm_resume.sh and slurm_suspend.sh, so slurm_scaling.py also runs as the <code>slurm</code> user.</li>
+<li><strong>slurm_reaper.py:</strong> run by cron as root, because the reaper changes node states with <code>scontrol update</code>, which needs a Slurm administrator.</li>
+</ul>
+<p>The two Python scripts call the EC2 API with credentials from the
+controller's IAM (Identity and Access Management) role. The role
+needs these permissions:</p>
+<ul>
+<li><code>ec2:RunInstances</code> and <code>ec2:CreateTags</code>, to start workers with their Name and Cluster tags</li>
+<li><code>ec2:DescribeInstances</code>, to find a node's instances by tag</li>
+<li><code>ec2:TerminateInstances</code>, limited by a condition on the Cluster tag (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>)</li>
+<li><code>iam:PassRole</code> on the worker's IAM role, because the launch template attaches the worker role to every worker the controller starts</li>
+</ul>
+<h1 id="resume-and-suspend-scripts">Resume and Suspend Scripts</h1>
+<p>The resume script from <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> is close to complete. The version below
+also logs which nodes failed:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/bin/bash</span>
+<span class="c1"># /usr/sbin/slurm_resume.sh, run by slurmctld on the controller</span>
+<span class="c1"># as the slurm user, with one argument: a hostlist like node[001-003]</span>
+<span class="nv">LOG</span><span class="o">=</span>/var/log/slurm_scaling.log
+<span class="k">for</span><span class="w"> </span>node_name<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="k">$(</span>scontrol<span class="w"> </span>show<span class="w"> </span>hostnames<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$1</span><span class="s2">&quot;</span><span class="k">)</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">    </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;</span><span class="k">$(</span>date<span class="w"> </span><span class="s1">&#39;+%F %T&#39;</span><span class="k">)</span><span class="s2"> resume </span><span class="nv">$node_name</span><span class="s2">&quot;</span><span class="w"> </span>&gt;&gt;<span class="w"> </span><span class="nv">$LOG</span>
+<span class="w">    </span>/usr/sbin/slurm_scaling.py<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$node_name</span><span class="s2">&quot;</span><span class="w"> </span>up<span class="w"> </span>&gt;&gt;<span class="w"> </span><span class="nv">$LOG</span><span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<span class="w">        </span><span class="o">||</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot;</span><span class="k">$(</span>date<span class="w"> </span><span class="s1">&#39;+%F %T&#39;</span><span class="k">)</span><span class="s2"> resume </span><span class="nv">$node_name</span><span class="s2"> FAILED&quot;</span><span class="w"> </span>&gt;&gt;<span class="w"> </span><span class="nv">$LOG</span>
+<span class="k">done</span>
+</code></pre></div>
+
+<p>slurm_suspend.sh is the same script with <code>resume</code> changed to
+<code>suspend</code> and <code>up</code> changed to <code>down</code>. Neither script stops at the
+first failure, so one bad node does not keep the other nodes in the
+hostlist from starting.</p>
+<p>Nothing reports a failed resume back to <code>slurmctld</code>. A node whose
+instance never starts stays in the powering-up state until
+<code>ResumeTimeout</code> (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>) runs out; then <code>slurmctld</code> marks the node down
+and requeues the job, and the reaper (below) returns the node to the
+powered-down pool. Every failure in slurm_scaling.py, from a typo in an
+instance type to an AWS outage, ends up on that one path.</p>
+<h1 id="the-scaling-script">The Scaling Script</h1>
+<p>slurm_scaling.py adds three things to the sketch from <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>: settings
+filled in for each cluster when the controller is deployed (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>),
+retries on throttled API calls, and a fallback from spot to on-demand
+when AWS has no spot capacity for an instance type.</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="c1"># /usr/sbin/slurm_scaling.py NODE_NAME up|down</span>
+<span class="c1"># Run on the controller, as the slurm user, by slurm_resume.sh and slurm_suspend.sh.</span>
+<span class="kn">import</span> <span class="nn">sys</span>
+
+<span class="kn">import</span> <span class="nn">boto3</span>
+<span class="kn">from</span> <span class="nn">botocore.config</span> <span class="kn">import</span> <span class="n">Config</span>
+<span class="kn">from</span> <span class="nn">botocore.exceptions</span> <span class="kn">import</span> <span class="n">ClientError</span>
+
+<span class="c1"># Filled in for each cluster when the controller is deployed</span>
+<span class="n">CLUSTER</span> <span class="o">=</span> <span class="s2">&quot;example&quot;</span>
+<span class="n">REGION</span> <span class="o">=</span> <span class="s2">&quot;us-west-2&quot;</span>
+<span class="n">LAUNCH_TEMPLATE</span> <span class="o">=</span> <span class="s2">&quot;slurm-worker&quot;</span>
+<span class="n">INSTANCE_TYPES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="c1"># node name prefix -&gt; (instance type, use spot)</span>
+    <span class="s2">&quot;node&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;r7i.8xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s2">&quot;small&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;m7i.xlarge&quot;</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+<span class="p">}</span>
+
+<span class="c1"># Retry throttled API calls a few times before giving up</span>
+<span class="n">ec2</span> <span class="o">=</span> <span class="n">boto3</span><span class="o">.</span><span class="n">client</span><span class="p">(</span><span class="s2">&quot;ec2&quot;</span><span class="p">,</span> <span class="n">region_name</span><span class="o">=</span><span class="n">REGION</span><span class="p">,</span>
+                   <span class="n">config</span><span class="o">=</span><span class="n">Config</span><span class="p">(</span><span class="n">retries</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;max_attempts&quot;</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">&quot;mode&quot;</span><span class="p">:</span> <span class="s2">&quot;standard&quot;</span><span class="p">}))</span>
+
+
+<span class="k">def</span> <span class="nf">pick_instance</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="n">prefix</span> <span class="o">=</span> <span class="n">node_name</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">&quot;0123456789&quot;</span><span class="p">)</span>  <span class="c1"># &quot;small012&quot; -&gt; &quot;small&quot;</span>
+    <span class="k">return</span> <span class="n">INSTANCE_TYPES</span><span class="p">[</span><span class="n">prefix</span><span class="p">]</span>
+
+
+<span class="k">def</span> <span class="nf">instances_for</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">states</span><span class="p">):</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">ec2</span><span class="o">.</span><span class="n">describe_instances</span><span class="p">(</span><span class="n">Filters</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;tag:Name&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="n">node_name</span><span class="p">]},</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;tag:Cluster&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="n">CLUSTER</span><span class="p">]},</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;instance-state-name&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="n">states</span><span class="p">},</span>
+    <span class="p">])</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="s2">&quot;InstanceId&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">response</span><span class="p">[</span><span class="s2">&quot;Reservations&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">r</span><span class="p">[</span><span class="s2">&quot;Instances&quot;</span><span class="p">]]</span>
+
+
+<span class="k">def</span> <span class="nf">terminate</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instance_ids</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">instance_ids</span><span class="p">:</span>
+        <span class="n">ec2</span><span class="o">.</span><span class="n">terminate_instances</span><span class="p">(</span><span class="n">InstanceIds</span><span class="o">=</span><span class="n">instance_ids</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">node_name</span><span class="si">}</span><span class="s2">: terminated </span><span class="si">{</span><span class="s1">&#39; &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">instance_ids</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">launch</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instance_type</span><span class="p">,</span> <span class="n">spot</span><span class="p">):</span>
+    <span class="n">tags</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">&quot;Key&quot;</span><span class="p">:</span> <span class="s2">&quot;Name&quot;</span><span class="p">,</span> <span class="s2">&quot;Value&quot;</span><span class="p">:</span> <span class="n">node_name</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">&quot;Key&quot;</span><span class="p">:</span> <span class="s2">&quot;Cluster&quot;</span><span class="p">,</span> <span class="s2">&quot;Value&quot;</span><span class="p">:</span> <span class="n">CLUSTER</span><span class="p">}]</span>
+    <span class="n">request</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
+        <span class="n">LaunchTemplate</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;LaunchTemplateName&quot;</span><span class="p">:</span> <span class="n">LAUNCH_TEMPLATE</span><span class="p">},</span>
+        <span class="n">InstanceType</span><span class="o">=</span><span class="n">instance_type</span><span class="p">,</span>
+        <span class="n">MinCount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">MaxCount</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+        <span class="n">TagSpecifications</span><span class="o">=</span><span class="p">[{</span><span class="s2">&quot;ResourceType&quot;</span><span class="p">:</span> <span class="s2">&quot;instance&quot;</span><span class="p">,</span> <span class="s2">&quot;Tags&quot;</span><span class="p">:</span> <span class="n">tags</span><span class="p">}],</span>
+    <span class="p">)</span>
+    <span class="k">if</span> <span class="n">spot</span><span class="p">:</span>
+        <span class="n">request</span><span class="p">[</span><span class="s2">&quot;InstanceMarketOptions&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;MarketType&quot;</span><span class="p">:</span> <span class="s2">&quot;spot&quot;</span><span class="p">}</span>
+    <span class="n">instance</span> <span class="o">=</span> <span class="n">ec2</span><span class="o">.</span><span class="n">run_instances</span><span class="p">(</span><span class="o">**</span><span class="n">request</span><span class="p">)[</span><span class="s2">&quot;Instances&quot;</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">market</span> <span class="o">=</span> <span class="s2">&quot;spot&quot;</span> <span class="k">if</span> <span class="n">spot</span> <span class="k">else</span> <span class="s2">&quot;on-demand&quot;</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">node_name</span><span class="si">}</span><span class="s2">: started </span><span class="si">{</span><span class="n">instance</span><span class="p">[</span><span class="s1">&#39;InstanceId&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">instance_type</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">market</span><span class="si">}</span><span class="s2">)&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">up</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">instances_for</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;pending&quot;</span><span class="p">]):</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">node_name</span><span class="si">}</span><span class="s2">: an instance is already starting&quot;</span><span class="p">)</span>
+        <span class="k">return</span>
+    <span class="n">terminate</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instances_for</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;running&quot;</span><span class="p">,</span> <span class="s2">&quot;stopping&quot;</span><span class="p">,</span> <span class="s2">&quot;stopped&quot;</span><span class="p">]))</span>
+    <span class="n">instance_type</span><span class="p">,</span> <span class="n">spot</span> <span class="o">=</span> <span class="n">pick_instance</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">launch</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instance_type</span><span class="p">,</span> <span class="n">spot</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">ClientError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">spot</span> <span class="ow">or</span> <span class="n">err</span><span class="o">.</span><span class="n">response</span><span class="p">[</span><span class="s2">&quot;Error&quot;</span><span class="p">][</span><span class="s2">&quot;Code&quot;</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">&quot;InsufficientInstanceCapacity&quot;</span><span class="p">:</span>
+            <span class="k">raise</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">node_name</span><span class="si">}</span><span class="s2">: no spot capacity for </span><span class="si">{</span><span class="n">instance_type</span><span class="si">}</span><span class="s2">, trying on-demand&quot;</span><span class="p">)</span>
+        <span class="n">launch</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instance_type</span><span class="p">,</span> <span class="n">spot</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">down</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="n">terminate</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="n">instances_for</span><span class="p">(</span><span class="n">node_name</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;pending&quot;</span><span class="p">,</span> <span class="s2">&quot;running&quot;</span><span class="p">,</span> <span class="s2">&quot;stopping&quot;</span><span class="p">,</span> <span class="s2">&quot;stopped&quot;</span><span class="p">]))</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+    <span class="n">node_name</span><span class="p">,</span> <span class="n">command</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">command</span> <span class="o">==</span> <span class="s2">&quot;up&quot;</span><span class="p">:</span>
+        <span class="n">up</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">command</span> <span class="o">==</span> <span class="s2">&quot;down&quot;</span><span class="p">:</span>
+        <span class="n">down</span><span class="p">(</span><span class="n">node_name</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;unknown command: </span><span class="si">{</span><span class="n">command</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</code></pre></div>
+
+<p>The flowchart below follows the decisions in <code>up</code>:</p>
+<p><img alt="A flowchart of slurm_scaling.py up. If an instance for the node is already pending, the script does nothing. Otherwise the script terminates any leftover instances with the same Name tag, looks up the instance type and market for the node, and calls run_instances. An on-demand request ends there. A spot request that fails with InsufficientInstanceCapacity gets one more run_instances call as on-demand." src="/images/slurm-aws-scaling-up.svg"></p>
+<p>The spot fallback trades money for time. A job in a spot partition can
+end up on an on-demand instance at full price, but the job starts now,
+and the node does not sit in the powering-up state until
+<code>ResumeTimeout</code> runs out.</p>
+<p>Any other error, such as a node name missing from <code>INSTANCE_TYPES</code> or
+an exhausted on-demand limit, raises an exception. The exception's
+message lands in <code>/var/log/slurm_scaling.log</code> on the controller, and
+the node takes the <code>ResumeTimeout</code> path from the section above.</p>
+<h1 id="the-reaper">The Reaper</h1>
+<p>The reaper compares Slurm's node list with the cluster's EC2 instances
+and fixes the pairs that disagree. Each rule below covers one pairing
+of an EC2 state and a Slurm state:</p>
+<ul>
+<li><strong>Instance running, no Slurm node named in the Name tag:</strong> terminate the instance. Nothing in Slurm will ever use or stop the instance.</li>
+<li><strong>Instance running, node powered down:</strong> terminate the instance. A suspend failed partway, and Slurm believes the machine is off.</li>
+<li><strong>Node down, with or without an instance:</strong> hand the node back to Slurm with <code>scontrol update NodeName=... State=POWER_DOWN_FORCE</code>. Slurm cancels any job on the node, runs slurm_suspend.sh, which terminates any instance, and returns the node to the powered-down pool. A node ends up down when a worker boots but never registers, when <code>slurmd</code> dies, or when AWS reclaims a spot worker and <code>slurmctld</code> stops hearing from the worker.</li>
+<li><strong>Node drained:</strong> leave the node and any instance alone. An administrator drained the node on purpose.</li>
+<li><strong>Anything else:</strong> leave alone. A starting instance behind a powering-up node, a running instance behind an idle or busy node, and no instance behind a powered-down node are all healthy.</li>
+</ul>
+<p><img alt="A flowchart of the reaper. For each CLOUD node in scontrol show nodes, a drained node is left alone, a down node gets State=POWER_DOWN_FORCE, a powered-down node has the node's instances terminated, and any other node is left alone. Instances whose Name tag matches no Slurm node get terminated." src="/images/slurm-aws-reaper.svg"></p>
+<p>The reaper only looks at nodes whose state includes <code>CLOUD</code>, so an
+ordinary node with a fixed address never gets touched.</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="c1"># /usr/sbin/slurm_reaper.py</span>
+<span class="c1"># Run on the controller, as root, by cron every 20 minutes.</span>
+<span class="kn">import</span> <span class="nn">re</span>
+<span class="kn">import</span> <span class="nn">subprocess</span>
+
+<span class="kn">import</span> <span class="nn">boto3</span>
+<span class="kn">from</span> <span class="nn">botocore.config</span> <span class="kn">import</span> <span class="n">Config</span>
+
+<span class="n">CLUSTER</span> <span class="o">=</span> <span class="s2">&quot;example&quot;</span>
+<span class="n">REGION</span> <span class="o">=</span> <span class="s2">&quot;us-west-2&quot;</span>
+
+<span class="n">ec2</span> <span class="o">=</span> <span class="n">boto3</span><span class="o">.</span><span class="n">client</span><span class="p">(</span><span class="s2">&quot;ec2&quot;</span><span class="p">,</span> <span class="n">region_name</span><span class="o">=</span><span class="n">REGION</span><span class="p">,</span>
+                   <span class="n">config</span><span class="o">=</span><span class="n">Config</span><span class="p">(</span><span class="n">retries</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;max_attempts&quot;</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">&quot;mode&quot;</span><span class="p">:</span> <span class="s2">&quot;standard&quot;</span><span class="p">}))</span>
+
+
+<span class="k">def</span> <span class="nf">slurm_nodes</span><span class="p">():</span>
+    <span class="c1"># CLOUD node name -&gt; set of state words, like {&quot;IDLE&quot;, &quot;CLOUD&quot;, &quot;POWERED_DOWN&quot;}</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">([</span><span class="s2">&quot;scontrol&quot;</span><span class="p">,</span> <span class="s2">&quot;show&quot;</span><span class="p">,</span> <span class="s2">&quot;nodes&quot;</span><span class="p">,</span> <span class="s2">&quot;--oneliner&quot;</span><span class="p">],</span>
+                         <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">stdout</span>
+    <span class="n">nodes</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">out</span><span class="o">.</span><span class="n">splitlines</span><span class="p">():</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">&quot;NodeName=(\S+)&quot;</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span>
+        <span class="n">state</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">&quot;State=(\S+)&quot;</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">and</span> <span class="n">state</span><span class="p">:</span>
+            <span class="n">words</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">&quot;*&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;+&quot;</span><span class="p">))</span>
+            <span class="k">if</span> <span class="s2">&quot;CLOUD&quot;</span> <span class="ow">in</span> <span class="n">words</span><span class="p">:</span>
+                <span class="n">nodes</span><span class="p">[</span><span class="n">name</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)]</span> <span class="o">=</span> <span class="n">words</span>
+    <span class="k">return</span> <span class="n">nodes</span>
+
+
+<span class="k">def</span> <span class="nf">cluster_instances</span><span class="p">():</span>
+    <span class="c1"># Name tag -&gt; IDs of this cluster&#39;s pending and running instances</span>
+    <span class="n">instances</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">pages</span> <span class="o">=</span> <span class="n">ec2</span><span class="o">.</span><span class="n">get_paginator</span><span class="p">(</span><span class="s2">&quot;describe_instances&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">paginate</span><span class="p">(</span><span class="n">Filters</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;tag:Cluster&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="n">CLUSTER</span><span class="p">]},</span>
+        <span class="p">{</span><span class="s2">&quot;Name&quot;</span><span class="p">:</span> <span class="s2">&quot;instance-state-name&quot;</span><span class="p">,</span> <span class="s2">&quot;Values&quot;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;pending&quot;</span><span class="p">,</span> <span class="s2">&quot;running&quot;</span><span class="p">]},</span>
+    <span class="p">])</span>
+    <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">pages</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">reservation</span> <span class="ow">in</span> <span class="n">page</span><span class="p">[</span><span class="s2">&quot;Reservations&quot;</span><span class="p">]:</span>
+            <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">reservation</span><span class="p">[</span><span class="s2">&quot;Instances&quot;</span><span class="p">]:</span>
+                <span class="n">tags</span> <span class="o">=</span> <span class="p">{</span><span class="n">t</span><span class="p">[</span><span class="s2">&quot;Key&quot;</span><span class="p">]:</span> <span class="n">t</span><span class="p">[</span><span class="s2">&quot;Value&quot;</span><span class="p">]</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">i</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;Tags&quot;</span><span class="p">,</span> <span class="p">[])}</span>
+                <span class="n">instances</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">tags</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;Name&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">),</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">i</span><span class="p">[</span><span class="s2">&quot;InstanceId&quot;</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">instances</span>
+
+
+<span class="k">def</span> <span class="nf">terminate</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">instance_ids</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">instance_ids</span><span class="p">:</span>
+        <span class="n">ec2</span><span class="o">.</span><span class="n">terminate_instances</span><span class="p">(</span><span class="n">InstanceIds</span><span class="o">=</span><span class="n">instance_ids</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: terminated </span><span class="si">{</span><span class="s1">&#39; &#39;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">instance_ids</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">power_down</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+    <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">([</span><span class="s2">&quot;scontrol&quot;</span><span class="p">,</span> <span class="s2">&quot;update&quot;</span><span class="p">,</span> <span class="sa">f</span><span class="s2">&quot;NodeName=</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">,</span> <span class="s2">&quot;State=POWER_DOWN_FORCE&quot;</span><span class="p">],</span>
+                   <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: handed back to Slurm to power down&quot;</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">reap</span><span class="p">(</span><span class="n">nodes</span><span class="p">,</span> <span class="n">instances</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">state</span> <span class="ow">in</span> <span class="n">nodes</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">instance_ids</span> <span class="o">=</span> <span class="n">instances</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="p">[])</span>
+        <span class="k">if</span> <span class="s2">&quot;DRAIN&quot;</span> <span class="ow">in</span> <span class="n">state</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="s2">&quot;DOWN&quot;</span> <span class="ow">in</span> <span class="n">state</span><span class="p">:</span>
+            <span class="n">power_down</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="s2">&quot;POWERED_DOWN&quot;</span> <span class="ow">in</span> <span class="n">state</span><span class="p">:</span>
+            <span class="n">terminate</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">instance_ids</span><span class="p">)</span>
+    <span class="c1"># Whatever is left has no Slurm node with that name</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">instance_ids</span> <span class="ow">in</span> <span class="n">instances</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">terminate</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">instance_ids</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">&quot;__main__&quot;</span><span class="p">:</span>
+    <span class="n">instances</span> <span class="o">=</span> <span class="n">cluster_instances</span><span class="p">()</span>  <span class="c1"># EC2 first, then Slurm: see below</span>
+    <span class="n">reap</span><span class="p">(</span><span class="n">slurm_nodes</span><span class="p">(),</span> <span class="n">instances</span><span class="p">)</span>
+</code></pre></div>
+
+<p>The cron file from <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> gets one change, so the reaper's output lands
+in a log on the controller:</p>
+<div class="highlight"><pre><span></span><code>*/20 * * * * root /usr/sbin/slurm_reaper.py &gt;&gt; /var/log/slurm_reaper.log 2&gt;&amp;1
+</code></pre></div>
+
+<p>The reaper reads EC2 first and Slurm second. <code>slurmctld</code> marks a node
+as powering up before running slurm_resume.sh, so by the time the
+reaper reads Slurm's node list, every instance in the EC2 list belongs
+to a node Slurm already counts as powering up or later. Reading in the
+other order, the reaper could see a node as powered down, then see the
+node's brand-new instance, and terminate the instance as a leftover.</p>
+<h1 id="keeping-slurmconf-the-same-on-every-node">Keeping slurm.conf the Same on Every Node</h1>
+<p>slurm.conf changes whenever the cluster changes: a new partition, a
+new instance type for a partition, or a new controller address
+(<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>). Every machine that runs a Slurm daemon or a Slurm command
+reads slurm.conf, so every machine needs the new copy.</p>
+<p>A change goes out in three steps:</p>
+<ol>
+<li>Put the new slurm.conf wherever new machines get slurm.conf at boot (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>), so workers that start later get the new copy.</li>
+<li>Copy the new slurm.conf onto every running machine (the controller, the login nodes, and the workers that are up), with whatever remote command tool the cluster already uses: SSH, AWS Systems Manager's Run Command, or a configuration management tool.</li>
+<li>Run <code>scontrol reconfigure</code> on the controller, which tells <code>slurmctld</code> and every running <code>slurmd</code> to reread slurm.conf. A few changes, which the slurm.conf man page lists, need the daemons restarted instead.</li>
+</ol>
+<p>Slurm also has a configless mode, set with
+<code>SlurmctldParameters=enable_configless</code>, where <code>slurmd</code> and the Slurm
+commands fetch slurm.conf from <code>slurmctld</code> in place of a local copy.
+In configless mode, the controller holds the only copy of slurm.conf,
+and each <code>slurmd</code> needs only the controller's address when the
+<code>slurmd</code> starts.</p>
+<h1 id="next-up">Next Up</h1>
+<p><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> covers the cluster itself: how to define partitions and node
+pools, how to pick instance types and fill in <code>CPUs</code> and <code>RealMemory</code>
+for each instance type, and the limits that keep a partition from
+starting too many instances.</p>
+<h1 id="references">References</h1>
+<ul>
+<li><a href="https://slurm.schedmd.com/power_save.html">Slurm Power Saving Guide</a></li>
+<li><a href="https://slurm.schedmd.com/scontrol.html">scontrol man page</a></li>
+<li><a href="https://slurm.schedmd.com/slurm.conf.html">slurm.conf man page</a></li>
+<li><a href="https://slurm.schedmd.com/configless_slurm.html">Slurm configless mode</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RunInstances.html">EC2 RunInstances API</a></li>
+<li><a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">boto3 retries</a></li>
 </ul></div>
 
     </div>
@@ -203,15 +443,17 @@ wiki page.</p>
 
         <div class="tags">
             <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/security.html">security</a>
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/burp-suite.html">burp suite</a>
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/portswigger.html">portswigger</a>
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/web-security.html">web security</a>
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/pentesting.html">pentesting</a>
+                    <a href="https://charlesreid1.github.io/tag/python.html">python</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/bash.html">bash</a>
                     &nbsp;&nbsp;
         </div>
 
@@ -229,18 +471,18 @@ wiki page.</p>
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
-                Blind SQL Injection with Conditional Errors (and Oracle's `dual` Table)
+                Slurm on AWS: Part 3: Controllers and Workers
             </b></h1>
         
             <p class="lead">
                 Posted 
-                <time datetime="2023-05-22T21:00:00-07:00" pubdate>Monday 05/22/2023</time>
+                <time datetime="2024-10-21T12:00:00-07:00" pubdate>Monday 10/21/2024</time>
                 in 
-                <a href="https://charlesreid1.github.io/category/security.html">Security</a>
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
                 </p>
             <p>
             <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/blind-sql-injection-with-conditional-errors-and-oracles-dual-table.html">permalink</a>
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">permalink</a>
             </span>
             </p>
         </div>
@@ -257,162 +499,195 @@ wiki page.</p>
 <div class="row">
     <div class="col-md-12" style="text-align: left;">
 
-        <div class="entry-content"><p>Part 5 of our
-<a href="working-through-the-portswigger-web-security-academy.html">PortSwigger Web Security Academy series</a>.
-This is the meaty one. We already covered
-<a href="blind-sql-injection-with-conditional-responses.html">blind SQLi with conditional responses</a>,
-where the page renders differently depending on the truth of an injected
-boolean. This post covers what to do when the page <em>doesn't</em> render
-differently - but you can still smuggle information out by deliberately
-causing SQL errors.</p>
-<p>The example is PortSwigger's Lab 12, which is Oracle-flavored. Full notes:
-<a href="https://charlesreid1.com/wiki/SQL_Injection/Blind">SQL Injection/Blind</a>.</p>
-<h2 id="the-six-steps">The Six Steps</h2>
-<p>The full attack has six steps:</p>
-<ol>
-<li>Prove the parameter is injectable</li>
-<li>Fingerprint the database</li>
-<li>Confirm a <code>users</code> table exists</li>
-<li>Confirm the <code>administrator</code> user exists</li>
-<li>Find the password length</li>
-<li>Extract the password one character at a time</li>
-</ol>
-<p>Every step builds on the previous one. This is the shape of most serious
-SQLi attacks - you don't get from "the parameter looks funny" to "here is
-the admin password" in a single request.</p>
-<h2 id="step-1-prove-injectability">Step 1: Prove Injectability</h2>
-<p>Start with an injection that would be a valid SQL fragment if pasted into
-a query, using SQL string concatenation:</p>
-<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39;) || &#39;
-</code></pre></div>
-
-<p>This is well-formatted SQL. It should not error. But the server returns
-a 500.</p>
-<p>Why? Because on Oracle, <code>SELECT</code> statements <em>require</em> a <code>FROM</code> clause.
-Oracle has a built-in single-row single-column table called <code>dual</code> that
-exists specifically for <code>SELECT</code>s that don't have a real table to draw
-from. Try:</p>
-<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39; from dual) || &#39;
-</code></pre></div>
-
-<p>That returns 200. Well-formatted. Now confirm it wasn't a fluke:</p>
-<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39; from dualoiweuroqiurepoiquwer) || &#39;
-</code></pre></div>
-
-<p>That returns 500, because there is no such table. Two data points - one
-using a real Oracle table, one using a garbage table - confirms both that
-the parameter is injectable and that the database is Oracle.</p>
-<p>That is the <em>fingerprint</em>. Every major database has one or two quirks
-like this that betray it. Oracle's is <code>dual</code> + the <code>FROM</code>-required rule.</p>
-<h2 id="step-2-confirm-the-users-table-exists">Step 2: Confirm the <code>users</code> Table Exists</h2>
-<p>Now that we know the database is Oracle, we can start reconnaissance:</p>
-<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39; from users) || &#39;
-</code></pre></div>
-
-<p>If <code>users</code> exists, this should return 200 - but it may return 500 anyway,
-because the subquery might return multiple rows and the outer query
-expected a scalar. Add a row limiter:</p>
-<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39; from users where rownum = 1) || &#39;
-</code></pre></div>
-
-<ol>
-<li>The <code>users</code> table exists. <code>rownum</code> is another Oracle-ism - it's the
-one-indexed row number of the current result, and <code>rownum = 1</code> gives you
-exactly one row.</li>
-</ol>
-<h2 id="step-3-confirm-the-administrator-user-exists">Step 3: Confirm the <code>administrator</code> User Exists</h2>
-<p>Here is where things get interesting. Try:</p>
-<div class="highlight"><pre><span></span><code>&#39; || (select &#39;&#39; from users where username=&#39;administrator&#39;) || &#39;
-</code></pre></div>
-
-<p>The problem: this returns 200 whether or not the administrator user
-exists. If there is no matching row, the subquery returns nothing (empty
-string), and the concatenation is still valid. We need a way to make the
-query error <em>only</em> when our condition is true.</p>
-<p>The trick is <code>CASE WHEN ... THEN TO_CHAR(1/0) ELSE '' END</code>. Divide by
-zero throws a runtime error, but only when the <code>WHEN</code> branch executes.
-Wrap it in a boolean:</p>
-<div class="highlight"><pre><span></span><code>&#39; || (select CASE WHEN (1=1) THEN TO_CHAR(1/0) ELSE &#39;&#39; END FROM dual) || &#39;
-</code></pre></div>
-
-<p>This returns 500, because <code>1=1</code> is true and we hit the divide-by-zero.</p>
-<div class="highlight"><pre><span></span><code>&#39; || (select CASE WHEN (1=0) THEN TO_CHAR(1/0) ELSE &#39;&#39; END FROM dual) || &#39;
-</code></pre></div>
-
-<p>This returns 200, because <code>1=0</code> is false and we take the <code>ELSE</code> branch.</p>
-<p>Now we have an oracle where <strong>500 means true</strong> and <strong>200 means false</strong>.
-Combine it with the users-table check:</p>
-<div class="highlight"><pre><span></span><code>&#39; || (select CASE WHEN (1=1) THEN TO_CHAR(1/0) ELSE &#39;&#39; END FROM users where username=&#39;administrator&#39;) || &#39;
-</code></pre></div>
-
-<p>The <code>FROM</code> clause is executed first. If the user exists, the <code>CASE</code>
-executes and we get 500. If the user doesn't exist, the <code>SELECT</code> returns
-no rows and no error fires - 200.</p>
-<p>500 confirms the administrator user exists.</p>
-<h2 id="step-4-find-the-password-length">Step 4: Find the Password Length</h2>
-<p>Same primitive, different condition:</p>
-<div class="highlight"><pre><span></span><code>&#39; || (select CASE WHEN (1=1) THEN TO_CHAR(1/0) ELSE &#39;&#39; END FROM users where username=&#39;administrator&#39; and LENGTH(password)&gt;1) || &#39;
-</code></pre></div>
-
-<p>500 if password length is greater than 1. 200 if not.</p>
-<p>Fire this at every integer from 1 to 50. The largest N that returns 500
-is the password length minus one (because when <code>LENGTH(password) &gt; N</code> is
-false, we get 200).</p>
-<p>For efficiency, use Burp Intruder:</p>
-<ul>
-<li>Send to Intruder</li>
-<li>Positions → Clear all positions, then mark the <code>1</code> as the payload</li>
-<li>Payloads → Numbers, sequential, 1 to 50, step 1</li>
-<li>Run</li>
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#two-kinds-of-machine">Two Kinds of Machine</a></li>
+<li><a href="#the-controller">The Controller</a></li>
+<li><a href="#setup-on-every-machine">Setup on Every Machine</a></li>
+<li><a href="#worker-user-data">Worker User Data</a></li>
+<li><a href="#one-cluster-per-environment">One Cluster per Environment</a></li>
+<li><a href="#machine-image">Machine Image</a></li>
+<li><a href="#instance-types-for-many-partitions">Instance Types for Many Partitions</a></li>
+<li><a href="#next-up">Next Up</a></li>
+<li><a href="#references">References</a></li>
 </ul>
-<p>At N = 20, response switches from 500 to 200. Password length is 20.</p>
-<h2 id="step-5-extract-the-password-character-by-character">Step 5: Extract the Password Character by Character</h2>
-<p>Same idea, one more condition wrapper:</p>
-<div class="highlight"><pre><span></span><code>&#39; || (select CASE WHEN (1=1) THEN TO_CHAR(1/0) ELSE &#39;&#39; END FROM users where username=&#39;administrator&#39; and SUBSTR(password,1,1)=&#39;a&#39;) || &#39;
-</code></pre></div>
-
-<p>500 if the first character of the password is <code>a</code>, 200 otherwise.</p>
-<p>Fire at all 36 alphanumeric characters. One returns 500. That's character
-1.</p>
-<p>Then character 2:</p>
-<div class="highlight"><pre><span></span><code>&#39; || ... and SUBSTR(password,2,1)=&#39;a&#39;) || &#39;
-</code></pre></div>
-
-<p>Then character 3. And so on. 20 characters, 36 letters each - 720
-requests total.</p>
-<h2 id="step-6-automate-with-cluster-bomb">Step 6: Automate With Cluster Bomb</h2>
-<p>Doing 720 requests one at a time is not fun. Burp Intruder's Cluster Bomb
-attack type is built for exactly this:</p>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the third post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done.</p>
 <ul>
-<li>Send to Intruder</li>
-<li>Positions → Mark the substring position (the <code>1</code> in <code>SUBSTR(password,1,1)</code>)
-  as payload 1</li>
-<li>Positions → Mark the guessed character (the <code>a</code>) as payload 2</li>
-<li>Attack type → Cluster bomb (runs every combination of payload 1 × payload 2)</li>
-<li>Payload 1 → Numbers 1 to 20, step 1</li>
-<li>Payload 2 → Brute forcer, alphabet <code>abcdefghijklmnopqrstuvwxyz0123456789</code>, min 1, max 1</li>
-<li>Filter results by response code 500</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li>Part 3 (this post) - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> - the scripts that glue Slurm to the EC2 API</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> - the cluster itself: partitions, instance types, and node pools</li>
 </ul>
-<p>You get exactly 20 hits, one per position. Read them off in order.
-Password extracted.</p>
-<h2 id="why-this-attack-is-worth-understanding">Why This Attack Is Worth Understanding</h2>
-<p>Every one of these tricks is small on its own. <code>dual</code>. <code>rownum</code>.
-<code>CASE WHEN ... TO_CHAR(1/0)</code>. <code>SUBSTR</code>. Combined, they let you exfiltrate
-an entire password from a database that isn't showing you anything.</p>
-<p>The 500-vs-200 oracle is the key move, and it generalizes. Anywhere the
-server does something you can observe based on a boolean you injected,
-you can build an oracle. Conditional errors are one instance. Time-based
-attacks (deliberately calling <code>pg_sleep()</code> or <code>WAITFOR DELAY</code>) are
-another. The plumbing changes, the shape is the same.</p>
-<h2 id="the-fix">The Fix</h2>
-<p>Parameterized queries. Same as every other post in this series. There is
-no clever mitigation for SQL injection that isn't "stop building queries
-with string concatenation."</p>
-<h2 id="references">References</h2>
+<p><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> ended with a worker that boots, learns its Slurm node name from
+its Name tag, starts <code>slurmd</code>, and tells the controller its address.
+<a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> laid out the login node and the filesystems. This post
+covers everything else the controller and the workers need before Slurm
+can run a job on them.</p>
+<h1 id="two-kinds-of-machine">Two Kinds of Machine</h1>
+<p>The cluster has one controller and many workers, and the two kinds of
+machine are built for opposite lifetimes:</p>
 <ul>
-<li>Our wiki: <a href="https://charlesreid1.com/wiki/SQL_Injection/Blind">SQL Injection/Blind</a></li>
-<li><a href="https://portswigger.net/web-security/sql-injection/blind/lab-conditional-errors">Lab 12 - Blind SQLi with conditional errors</a></li>
-<li><a href="https://portswigger.net/burp/documentation/desktop/tools/intruder">Burp Suite Intruder documentation</a></li>
+<li><strong>Controller:</strong> one EC2 instance that runs for weeks or months. The controller runs <code>slurmctld</code> and the scripts from <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>.</li>
+<li><strong>Workers:</strong> EC2 instances that live for one job or a few hours of jobs. Each worker runs <code>slurmd</code>, which starts jobs and reports back to <code>slurmctld</code>.</li>
+</ul>
+<p>Users work on neither kind of machine: users log in to the login node
+from <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> and submit jobs from the login node with <code>sbatch</code>.</p>
+<p>Everything a worker needs to join the cluster has to arrive in the few
+minutes between <code>run_instances</code> and <code>ResumeTimeout</code>, and anything a
+worker writes to its own disk is gone when the instance terminates.
+Those two facts drive most of the choices below.</p>
+<p><img alt="Users submit jobs with sbatch on the login node, which sends the jobs to slurmctld on the controller instance. The controller runs slurmctld and the Part 1 scripts, and three worker instances run slurmd, which talks to slurmctld. The login node, the controller, and every worker get the same cluster configuration: slurm.conf, the MUNGE key, and the users." src="/images/slurm-aws-architecture.svg"></p>
+<h1 id="the-controller">The Controller</h1>
+<p>The cluster in this series runs one controller. Slurm can also run a
+backup controller, listed as a second <code>SlurmctldHost</code> line in
+<code>slurm.conf</code>, which takes over when the primary controller stops
+responding; this series keeps to one controller for simplicity.</p>
+<p>With one controller, a dead controller instance means no new jobs start
+and no nodes get resumed or suspended until a replacement controller is
+running. The replacement controller has to pick up where the old
+controller left off. <code>slurmctld</code> saves the job queue and node states to
+the directory named by <code>StateSaveLocation</code> in <code>slurm.conf</code>. With that
+directory on the shared filesystem from <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a>, a replacement controller
+mounts the same directory and reads the saved state when <code>slurmctld</code> starts.</p>
+<p>Every machine in the cluster finds the controller through <code>slurm.conf</code>:</p>
+<div class="highlight"><pre><span></span><code>SlurmctldHost=controller(10.0.1.23)
+</code></pre></div>
+
+<p>A replacement controller gets a new private IP address. Either
+<code>slurm.conf</code> names the controller by an address that survives a
+replacement, such as a DNS name or a private IP address reserved for the
+controller, or every node needs a new copy of <code>slurm.conf</code> with the new
+address, by whatever route <code>slurm.conf</code> reaches the nodes.</p>
+<h1 id="setup-on-every-machine">Setup on Every Machine</h1>
+<p>Four things have to match on the login node, the controller, and every
+worker:</p>
+<ul>
+<li><strong><code>slurm.conf</code>:</strong> every Slurm daemon and command reads <code>slurm.conf</code> to find the controller and the list of nodes.</li>
+<li><strong>MUNGE key:</strong> MUNGE, the authentication service Slurm daemons use to trust each other, accepts a message only if the sender and the receiver have the same key. A worker with a different key is a worker the controller ignores.</li>
+<li><strong>User IDs and group IDs:</strong> <code>slurmd</code> runs each job as the numeric user ID of the user who submitted the job, and the shared filesystem records file owners as numeric IDs. A user whose ID differs between the login node and a worker gets a job that fails to start, or files the user cannot read.</li>
+<li><strong>Filesystems:</strong> the shared and scratch filesystems from <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a>, mounted at the same paths on every machine that uses them, so a job finds its directory and files on any worker.</li>
+</ul>
+<p>The cluster can deliver these four things by any route: baked into the
+machine image, fetched at boot from object storage, or pushed by a
+configuration management tool, and the users can come from a directory
+service such as LDAP. Whatever the route, the MUNGE key stays out of the
+user data script itself, because any process on the instance can read
+the user data through the metadata service.</p>
+<p>The login node needs <code>slurm.conf</code>, the MUNGE key, <code>munge</code>, and Slurm's
+commands, so that <code>sbatch</code> on the login node can reach <code>slurmctld</code>.
+The login node runs no Slurm daemon and never appears in the node list.</p>
+<h1 id="worker-user-data">Worker User Data</h1>
+<p>Workers boot from a prebuilt machine image (covered below) that already
+has Slurm and MUNGE installed, so the worker user data only configures
+the instance. In order, the worker user data:</p>
+<ol>
+<li>Reads the instance's Name tag to learn its Slurm node name, and sets the hostname to that name (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>).</li>
+<li>Mounts the shared filesystem at <code>/shared</code> and the scratch filesystem at <code>/scratch</code>.</li>
+<li>Creates the cluster's users and groups, with the same IDs as on every other machine.</li>
+<li>Installs the cluster's MUNGE key and starts <code>munge</code>.</li>
+<li>Installs the cluster's <code>slurm.conf</code>.</li>
+<li>Starts <code>slurmd</code> and runs <code>scontrol update</code> to send the controller its address (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>).</li>
+</ol>
+<p>The controller's user data runs steps 3 through 5 as well, mounts the
+shared filesystem, which holds the controller's state directory, then sets
+the controller's hostname to the name in <code>SlurmctldHost</code>, starts
+<code>slurmctld</code>, and installs the <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> scripts, the log file the scripts
+write to, and the reaper's cron file.</p>
+<h1 id="one-cluster-per-environment">One Cluster per Environment</h1>
+<p>Teams that define their infrastructure as code usually deploy one copy
+of the whole stack per environment: development, staging, and
+production. For Slurm, one copy per environment means one complete
+cluster per environment, each with its own login node and filesystems,
+its own controller, its own
+<code>slurm.conf</code> and partitions, its own state directory, its own worker
+launch template, its own MUNGE key, and its own value of the Cluster
+tag from <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>. The clusters can share one AWS account, because the
+Cluster tag keeps each cluster's scripts away from every other
+cluster's instances.</p>
+<p>Each cluster's pieces get wired together at different moments, on
+different machines:</p>
+<ul>
+<li><strong>Controller deployment:</strong> the controller's address goes into that cluster's <code>slurm.conf</code>, and the cluster's Cluster tag value and worker launch template name go into slurm_scaling.py on the controller.</li>
+<li><strong>Controller boot:</strong> the controller mounts that cluster's state directory. Two controllers sharing one state directory would overwrite each other's job queues.</li>
+<li><strong>Worker launch:</strong> slurm_scaling.py, on the controller, puts the Name and Cluster tags on the new instance.</li>
+<li><strong>Worker boot:</strong> the worker user data, on the worker, reads the Name tag and installs that cluster's <code>slurm.conf</code> and MUNGE key.</li>
+<li><strong>Worker registration:</strong> <code>scontrol update</code>, on the worker, sends the worker's address to that cluster's controller.</li>
+</ul>
+<p>A mistake at any one of these moments, such as a development worker
+launch template that hands workers the production cluster's
+<code>slurm.conf</code>, produces a worker that boots but never registers with its
+own controller.</p>
+<h1 id="machine-image">Machine Image</h1>
+<p>A worker boots from an AMI (Amazon Machine Image, the disk image an
+instance starts from) that already has Slurm, MUNGE, and the software
+jobs need. Installing all of that at boot would eat into the 15-minute
+<code>ResumeTimeout</code>, and every boot would repeat the same installs. With a
+prebuilt image, a worker goes from <code>run_instances</code> to a registered
+<code>slurmd</code> in a few minutes.</p>
+<p>Rebuilding the image, for operating system patches or new software,
+means putting the new image ID in the <code>slurm-worker</code> launch template.
+Workers started after the change boot the new image, and workers
+already running keep the old image until they terminate.</p>
+<p>The controller and the workers must run compatible Slurm versions.
+<code>slurmd</code> may run an older Slurm release than <code>slurmctld</code>, within the
+range the Slurm upgrade guide allows, and never a newer release than
+<code>slurmctld</code>. A Slurm upgrade updates the controller first and the
+worker image second.</p>
+<h1 id="instance-types-for-many-partitions">Instance Types for Many Partitions</h1>
+<p>In <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>, the cluster had one partition, and <code>pick_instance</code> in
+slurm_scaling.py returned one hardcoded instance type. A real cluster
+has several partitions on different instance types, some on spot
+instances and some on on-demand instances:</p>
+<div class="highlight"><pre><span></span><code>NodeName=node[001-128] CPUs=32 RealMemory=250000 State=CLOUD
+NodeName=small[001-064] CPUs=4 RealMemory=15000 State=CLOUD
+PartitionName=batch Nodes=node[001-128] Default=YES State=UP
+PartitionName=small Nodes=small[001-064] State=UP
+</code></pre></div>
+
+<p>Slurm still passes slurm_scaling.py nothing but node names, so the
+mapping from node name to instance type has to live somewhere. The
+simplest place is a table in slurm_scaling.py, keyed by the node name
+with its digits removed:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># node name prefix -&gt; (instance type, use spot)</span>
+<span class="n">INSTANCE_TYPES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">&quot;node&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;r7i.8xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s2">&quot;small&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;m7i.xlarge&quot;</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+<span class="p">}</span>
+
+<span class="k">def</span> <span class="nf">pick_instance</span><span class="p">(</span><span class="n">node_name</span><span class="p">):</span>
+    <span class="n">prefix</span> <span class="o">=</span> <span class="n">node_name</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">&quot;0123456789&quot;</span><span class="p">)</span>  <span class="c1"># &quot;small012&quot; -&gt; &quot;small&quot;</span>
+    <span class="k">return</span> <span class="n">INSTANCE_TYPES</span><span class="p">[</span><span class="n">prefix</span><span class="p">]</span>
+</code></pre></div>
+
+<p>The table repeats information from <code>slurm.conf</code>, so adding a partition
+means editing both files. Two other places can hold the mapping:</p>
+<ul>
+<li><strong>Node features in <code>slurm.conf</code>:</strong> a node definition can carry <code>Features=m7i.xlarge,ondemand</code>, and slurm_scaling.py reads the features with <code>scontrol show node small012</code>. The mapping then lives in <code>slurm.conf</code> alone.</li>
+<li><strong>The node name itself:</strong> a naming convention such as <code>m7i_xlarge_small_[001-064]</code> lets slurm_scaling.py parse the instance type out of the name, at the cost of long node names.</li>
+</ul>
+<p>Wherever the mapping lives, the <code>CPUs</code> and <code>RealMemory</code> values still
+have to match the instance type by hand. An r7i.8xlarge has 32 vCPUs
+and 256 GiB of memory, an m7i.xlarge has 4 vCPUs and 16 GiB, and the
+<code>RealMemory</code> values above (in megabytes) leave some memory for the
+operating system. <a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> covers how to get those numbers for each
+instance type.</p>
+<h1 id="next-up">Next Up</h1>
+<p><a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> shows the full scripts from <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>: slurm_resume.sh,
+slurm_suspend.sh, slurm_scaling.py, the reaper, and keeping
+<code>slurm.conf</code> the same on every node.</p>
+<h1 id="references">References</h1>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/user-data.html">EC2 user data</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-launch-templates.html">EC2 launch templates</a></li>
+<li><a href="https://dun.github.io/munge/">MUNGE</a></li>
+<li><a href="https://slurm.schedmd.com/slurm.conf.html">slurm.conf man page</a></li>
+<li><a href="https://slurm.schedmd.com/upgrades.html">Slurm upgrade guide</a></li>
 </ul></div>
 
     </div>
@@ -425,19 +700,15 @@ with string concatenation."</p>
 
         <div class="tags">
             <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/security.html">security</a>
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/sql-injection.html">sql injection</a>
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/blind-sqli.html">blind sqli</a>
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/burp-suite.html">burp suite</a>
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/portswigger.html">portswigger</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/web-security.html">web security</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/pentesting.html">pentesting</a>
+                    <a href="https://charlesreid1.github.io/tag/bash.html">bash</a>
                     &nbsp;&nbsp;
         </div>
 
@@ -455,18 +726,18 @@ with string concatenation."</p>
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
-                Blind SQL Injection with Conditional Responses
+                Slurm on AWS: Part 2: Storage
             </b></h1>
         
             <p class="lead">
                 Posted 
-                <time datetime="2023-05-22T14:00:00-07:00" pubdate>Monday 05/22/2023</time>
+                <time datetime="2024-10-14T12:00:00-07:00" pubdate>Monday 10/14/2024</time>
                 in 
-                <a href="https://charlesreid1.github.io/category/security.html">Security</a>
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
                 </p>
             <p>
             <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/blind-sql-injection-with-conditional-responses.html">permalink</a>
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">permalink</a>
             </span>
             </p>
         </div>
@@ -483,101 +754,150 @@ with string concatenation."</p>
 <div class="row">
     <div class="col-md-12" style="text-align: left;">
 
-        <div class="entry-content"><p>Part 4 of our
-<a href="working-through-the-portswigger-web-security-academy.html">PortSwigger Web Security Academy series</a>.
-This one covers blind SQL injection with conditional responses, which is
-the easier of the two blind SQLi flavors we work through in this series.</p>
-<p>Wiki notes:
-<a href="https://charlesreid1.com/wiki/SQL_Injection/Blind">SQL Injection/Blind</a>.</p>
-<h2 id="the-setup">The Setup</h2>
-<p>Some SQL injection vulnerabilities never give you a direct channel back
-for the query results. The application runs a SQL query with your input,
-but the response doesn't render the result or leak database errors. The
-canonical example is a cookie tracking ID: the ID gets used in a SQL
-query on every request, but the query output is not rendered anywhere on
-the page.</p>
-<p>You can still exploit it. The technique is called <em>blind</em> SQL injection,
-because you can't see the query result directly, but you can <em>infer</em> it
-from other things the page does.</p>
-<h2 id="the-boolean-oracle">The Boolean Oracle</h2>
-<p>The version we cover in this post relies on the page rendering
-<em>differently</em> depending on whether the injected query returns a row.
-Classic PortSwigger example: a page that shows "Welcome back" if the
-tracking ID matches a valid user in the database, and doesn't otherwise.</p>
-<p>Send this request:</p>
-<div class="highlight"><pre><span></span><code>TrackingId=xyz&#39; AND &#39;1&#39;=&#39;1
-</code></pre></div>
-
-<p>The <code>AND '1'='1'</code> is unconditionally true, so if the outer query would
-have matched anything, it still matches. Welcome-back banner shows up.</p>
-<p>Now send this one:</p>
-<div class="highlight"><pre><span></span><code>TrackingId=xyz&#39; AND &#39;1&#39;=&#39;2
-</code></pre></div>
-
-<p>The <code>AND '1'='2'</code> is unconditionally false, so no rows match. No
-welcome-back banner.</p>
-<p>Two requests. Two different pages. That's your boolean oracle. Any yes/no
-question you can encode as a SQL condition, you can ask the database and
-get an answer via page behavior.</p>
-<h2 id="extracting-a-password-one-character-at-a-time">Extracting a Password One Character at a Time</h2>
-<p>Once you have the oracle, the game is to encode useful yes/no questions.
-The useful one is "is the first character of the administrator's password
-greater than X?"</p>
-<div class="highlight"><pre><span></span><code>TrackingId=xyz&#39; AND SUBSTRING((SELECT Password FROM Users WHERE Username = &#39;Administrator&#39;), 1, 1) &gt; &#39;m
-</code></pre></div>
-
-<p>If the welcome-back banner appears, the first character is greater than
-<code>m</code>. If not, it's less than or equal to <code>m</code>.</p>
-<p>Binary-search the alphabet:</p>
-<ul>
-<li>Is char 1 &gt; <code>m</code>? Yes → search <code>n</code> through <code>z</code></li>
-<li>Is char 1 &gt; <code>s</code>? Yes → search <code>t</code> through <code>z</code></li>
-<li>Is char 1 &gt; <code>v</code>? No → search <code>t</code> through <code>v</code></li>
-<li>Is char 1 &gt; <code>u</code>? No → search <code>t</code> through <code>u</code></li>
-<li>Is char 1 &gt; <code>t</code>? No → char 1 is <code>t</code></li>
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#login-node">Login Node</a></li>
+<li><a href="#shared-filesystem">Shared Filesystem</a></li>
+<li><a href="#scratch-filesystem">Scratch Filesystem</a></li>
+<li><a href="#data-in-s3">Data in S3</a></li>
+<li><a href="#worker-disks">Worker Disks</a></li>
+<li><a href="#mounts-on-each-machine">Mounts on Each Machine</a></li>
+<li><a href="#next-up">Next Up</a></li>
+<li><a href="#references">References</a></li>
 </ul>
-<p>Repeat for character 2. Then character 3. And so on until the password is
-in your notebook.</p>
-<h2 id="automating-it-in-burp-suite">Automating It In Burp Suite</h2>
-<p>Doing this by hand for a 20-character password is not something a normal
-person will finish. Burp Intruder does the automation.</p>
-<p>The recipe:</p>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the second post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done.</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li>Part 2 (this post) - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> - the scripts that glue Slurm to the EC2 API</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> - the cluster itself: partitions, instance types, and node pools</li>
+</ul>
+<p>Workers that come and go make storage harder than in a server room. A
+job runs on a worker that did not exist when the user submitted the
+job, and the worker's disks vanish a few minutes after the job ends.
+This post covers where users work, where job files live, and how data
+gets from S3 to the workers.</p>
+<h1 id="login-node">Login Node</h1>
+<p>A cluster in a server room usually has a login node: a machine where
+users log in, edit files, and submit jobs with <code>sbatch</code>, and which never
+runs batch jobs itself. The login node and the compute nodes share a
+filesystem, so a file a user writes on the login node is the same file
+a job reads on a compute node.</p>
+<p>A cluster on AWS needs the same arrangement: some machine that users
+can log in to, which mounts the cluster's shared filesystem and can run
+<code>sbatch</code>. The login machine can be a small instance used only to submit
+jobs, a large instance that several users share as a workstation for
+writing and testing code, or a group of always-on instances. The login
+machine can also sit behind something more advanced, such as a
+web-based service where users submit Slurm jobs from a browser, or a
+custom job submission API that other programs call. Each login machine
+has two requirements:</p>
+<ul>
+<li>the same shared filesystem the workers mount, at the same paths</li>
+<li>Slurm's commands, plus enough configuration for <code>sbatch</code> to reach <code>slurmctld</code> on the controller (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>)</li>
+</ul>
+<p>A login node runs no <code>slurmd</code> and never appears in Slurm's node list.</p>
+<h1 id="shared-filesystem">Shared Filesystem</h1>
+<p>A Slurm cluster needs one filesystem that the login node and every
+worker mount at the same path. In this post, the shared filesystem is
+mounted at <code>/shared</code>. On AWS, EFS (Elastic File System) is a managed
+NFS server that any instance in the same network can mount. Users' home
+directories can live on the shared filesystem, but Slurm does not
+require home directories there: any shared directory works.</p>
+<p>The workers need the shared filesystem because of how Slurm runs a
+batch job. When a user runs <code>sbatch job.sh</code> in <code>/shared/alice/project</code>
+on the login node, <code>sbatch</code> sends the job script to <code>slurmctld</code> and
+records the directory the user submitted from. <code>slurmd</code> on the worker
+starts the job in <code>/shared/alice/project</code>, so every relative path in
+the job script points into that directory on the worker, and the job's
+output file, <code>slurm-&lt;job id&gt;.out</code>, lands in that directory too. The
+user reads the output on the login node, through the same filesystem.</p>
+<p>A job submitted from a directory that exists only on the login node
+goes wrong. The worker cannot enter the submit directory, so Slurm runs
+the job in <code>/tmp</code> on the worker, the output file has no directory to
+land in, and relative paths in the job script point at nothing.</p>
+<p>The controller does not need the shared filesystem for jobs, because
+<code>sbatch</code> hands the job script to <code>slurmctld</code> and the controller never
+reads job files. A cluster can still keep the controller's state
+directory on the shared filesystem, so a replacement controller can
+pick up the job queue (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>), and in that case the controller mounts
+the shared filesystem too.</p>
+<p>NFS records each file's owner as a numeric user ID. A user needs the
+same numeric user ID on every machine that mounts the shared
+filesystem, or the user's jobs cannot read the user's own files; <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>
+covers keeping the IDs in step.</p>
+<h1 id="scratch-filesystem">Scratch Filesystem</h1>
+<p>The shared filesystem is the wrong place for a job's heavy reading and
+writing. A few hundred workers reading large inputs from <code>/shared</code> at
+once would slow <code>/shared</code> for every user on the login node, including
+users who are only editing a file.</p>
+<p>Job data goes on a second filesystem, mounted at <code>/scratch</code>, built for
+throughput. On AWS, FSx for Lustre is a managed Lustre filesystem.
+Lustre is a parallel filesystem: Lustre spreads each file across many
+storage servers, so many workers can read and write at once without
+waiting on one server.</p>
+<p>The scratch filesystem is mounted on the login node and on every
+worker. The controller never reads job data, so the controller does not
+mount <code>/scratch</code>.</p>
+<p>Scratch means temporary. Data gets copied onto <code>/scratch</code> for a batch
+of jobs, and anything worth keeping gets copied off <code>/scratch</code> to S3
+once the jobs finish.</p>
+<h1 id="data-in-s3">Data in S3</h1>
+<p>Datasets and results live long-term in S3 buckets. S3 holds objects,
+not files in directories, so a program cannot open an S3 object the way
+the program opens a file on <code>/scratch</code>; something has to copy the data
+first.</p>
+<p>Each job could copy its own inputs from S3 at the start of the job, but
+the copy would run on the most expensive machine in the picture. A
+worker is billed for every minute the worker waits on the network, a
+hundred jobs that need the same reference data copy the data a hundred
+times, and a spot worker that AWS reclaims partway through a copy throws
+the copy away.</p>
+<p>Users stage the data from the login node instead:</p>
 <ol>
-<li>Right-click the request in Burp, "Send to Intruder"</li>
-<li>In Intruder → Positions, mark the <code>m</code> (the letter being tested) as
-   the payload position</li>
-<li>In Intruder → Payloads, set payload type to "Brute forcer" and give
-   it the alphabet you care about (<code>abcdefghijklmnopqrstuvwxyz</code> plus
-   digits and any symbols the password might contain)</li>
-<li>Run the attack. Sort results by response length or by whether the
-   welcome-back string appears in the body. The one match is your
-   answer.</li>
+<li>On the login node, copy the inputs from S3 to <code>/scratch</code>.</li>
+<li>Write a job script in <code>/shared</code> and submit the jobs with <code>sbatch</code>.</li>
+<li>On the workers, the jobs read inputs from <code>/scratch</code>, write results to <code>/scratch</code>, and write logs to the submit directory in <code>/shared</code>.</li>
+<li>On the login node, copy the results from <code>/scratch</code> to S3.</li>
 </ol>
-<p>For 20 characters, you would normally repeat this 20 times. Or, better,
-use Intruder's "Cluster bomb" attack type with two payload positions
-(one for character index, one for the letter), which runs all
-combinations in one go. Cluster bomb is worth learning - it comes up a
-lot in this kind of extraction work.</p>
-<h2 id="when-it-doesnt-work">When It Doesn't Work</h2>
-<p>Conditional-response blind SQLi is not always available. Sometimes the
-page renders identically no matter what the query returns. When that
-happens, you fall back to either</p>
+<p>With staging done on the login node, the workers spend their time on
+computation, and the workers need no access to the S3 buckets that
+hold job data.</p>
+<h1 id="worker-disks">Worker Disks</h1>
+<p>Each worker also has disks of its own:</p>
 <ul>
-<li><strong>Conditional errors</strong> - deliberately cause a SQL error when your
-  boolean condition is true, and use HTTP 500 vs 200 as the oracle. This
-  is <a href="blind-sql-injection-with-conditional-errors.html">the next post</a>
-  in the series.</li>
-<li><strong>Time-based</strong> - deliberately make the query sleep for a few seconds
-  when your boolean is true, and use response time as the oracle. Useful
-  when even errors are suppressed.</li>
+<li><strong>Root disk:</strong> an EBS (Elastic Block Store) volume created with the instance and deleted when the instance terminates.</li>
+<li><strong>Local NVMe disks:</strong> instance types with a "d" after the generation number (m6id, r6id) and the i4i storage-optimized types come with fast disks attached to the host, whose contents vanish when the instance stops or terminates.</li>
 </ul>
-<p>The theme is: as long as <em>anything</em> the server does depends on the truth
-of your boolean, you have an oracle. The rest is engineering.</p>
-<h2 id="references">References</h2>
+<p>A job can use a worker's own disks for temporary files during the job,
+and the local NVMe disks are the fastest storage in the cluster. Anything
+the job needs to keep has to land on <code>/scratch</code> or <code>/shared</code> before the
+job ends. Once the node sits idle for <code>SuspendTime</code> (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>), Slurm
+terminates the instance, and the instance's disks are gone.</p>
+<h1 id="mounts-on-each-machine">Mounts on Each Machine</h1>
+<p>Putting the pieces together:</p>
 <ul>
-<li>Our wiki: <a href="https://charlesreid1.com/wiki/SQL_Injection/Blind">SQL Injection/Blind</a></li>
-<li><a href="https://portswigger.net/web-security/sql-injection/blind">PortSwigger blind SQL injection</a></li>
-<li><a href="https://portswigger.net/web-security/sql-injection/blind/lab-conditional-responses">Lab 11 - Blind SQLi with conditional responses</a></li>
+<li><strong>Login node:</strong> <code>/shared</code> and <code>/scratch</code>, plus access to the S3 buckets for staging.</li>
+<li><strong>Controller:</strong> <code>/shared</code>, only if Slurm's state directory lives on the shared filesystem.</li>
+<li><strong>Workers:</strong> <code>/shared</code> and <code>/scratch</code>, plus each worker's own disks.</li>
+</ul>
+<p><img alt="Users log in to the login node with SSH. The login node and the workers mount EFS at /shared, and the controller mounts EFS only for Slurm's state directory. The login node and the workers mount FSx for Lustre at /scratch. Only the login node talks to the S3 buckets, copying inputs in and results out." src="/images/slurm-aws-storage.svg"></p>
+<h1 id="next-up">Next Up</h1>
+<p><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> covers how the controller
+and the workers start up: the configuration that has to match on every
+machine, the worker user data, the machine image, and one cluster per
+environment.</p>
+<h1 id="references">References</h1>
+<ul>
+<li><a href="https://docs.aws.amazon.com/efs/latest/ug/whatisefs.html">Amazon EFS</a></li>
+<li><a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/what-is.html">Amazon FSx for Lustre</a></li>
+<li><a href="https://slurm.schedmd.com/sbatch.html">sbatch man page</a></li>
 </ul></div>
 
     </div>
@@ -590,19 +910,13 @@ of your boolean, you have an oracle. The rest is engineering.</p>
 
         <div class="tags">
             <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/security.html">security</a>
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/sql-injection.html">sql injection</a>
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/blind-sqli.html">blind sqli</a>
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/portswigger.html">portswigger</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/burp-suite.html">burp suite</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/web-security.html">web security</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/pentesting.html">pentesting</a>
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
                     &nbsp;&nbsp;
         </div>
 
@@ -647,9 +961,6 @@ of your boolean, you have an oracle. The rest is engineering.</p>
 
             <h2>December 2026</h2>
 
-            <p class="archive">
-            <a href="https://charlesreid1.github.io/advent-of-code-2026-day-4-stones.html">Advent of Code 2026: Day 4: Stones</a>
-            </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/advent-of-code-2026-day-3-stones.html">Advent of Code 2026: Day 3: Stones</a>
             </p>
@@ -750,6 +1061,41 @@ of your boolean, you have an oracle. The rest is engineering.</p>
             </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/project-euler-60-finding-five-primes-that-concatenate-to-primes.html">Project Euler 60: Finding Five Primes That Concatenate to Primes</a>
+            </p>
+
+        </div>
+
+        <div class="v20"></div>
+
+
+        <div class="well">
+
+            <h2>November 2024</h2>
+
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Slurm on AWS: Part 5: Partitions, Instance Types, and Node Pools</a>
+            </p>
+
+        </div>
+
+        <div class="v20"></div>
+
+
+        <div class="well">
+
+            <h2>October 2024</h2>
+
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Slurm on AWS: Part 4: The Scaling Scripts</a>
+            </p>
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Slurm on AWS: Part 3: Controllers and Workers</a>
+            </p>
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Slurm on AWS: Part 2: Storage</a>
+            </p>
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Slurm on AWS: Part 1: Faking a Data Center</a>
             </p>
 
         </div>
