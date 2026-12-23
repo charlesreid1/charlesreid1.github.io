@@ -1,0 +1,27 @@
+flowchart LR
+    subgraph ctl["Controller instance"]
+        subgraph slurm["Slurm node list"]
+            n1["node001<br/>idle"]
+            n2["node002<br/>powered down"]
+            n3["node003<br/>powered down"]
+        end
+        ctld["slurmctld"]
+        resume["slurm_resume.sh<br/>(ResumeProgram)"]
+        suspend["slurm_suspend.sh<br/>(SuspendProgram)"]
+        scaling["slurm_scaling.py"]
+        reaper["slurm_reaper.py<br/>(cron)"]
+    end
+    subgraph aws["EC2"]
+        subgraph w1["Worker instance, Name=node001"]
+            slurmd["slurmd"]
+        end
+    end
+    slurm --- ctld
+    ctld -- "pending job needs<br/>powered-down nodes" --> resume
+    ctld -- "node idle for<br/>SuspendTime" --> suspend
+    resume -- "node_name up" --> scaling
+    suspend -- "node_name down" --> scaling
+    scaling -- "run_instances,<br/>terminate_instances" --> aws
+    reaper -- "scontrol show nodes" --> ctld
+    reaper -- "describe_instances,<br/>terminate_instances" --> aws
+    slurmd -- "registers,<br/>scontrol update NodeAddr" --> ctld

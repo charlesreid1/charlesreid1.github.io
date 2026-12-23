@@ -1,0 +1,17 @@
+sequenceDiagram
+    actor user as User
+    participant ctld as slurmctld (controller)
+    participant hook as Controller scripts
+    participant ec2 as EC2
+    participant node as Worker instance
+    user->>ctld: sbatch job.sh
+    ctld->>hook: ResumeProgram node[001-002]
+    hook->>ec2: run_instances, Name tag per node
+    ec2->>node: boot from launch template
+    node->>node: user data: read Name tag, set hostname, start slurmd
+    node->>ctld: scontrol update NodeName NodeAddr
+    ctld->>node: start job
+    node->>ctld: job finishes
+    Note over ctld,node: node sits idle for SuspendTime seconds
+    ctld->>hook: SuspendProgram node[001-002]
+    hook->>ec2: terminate_instances
