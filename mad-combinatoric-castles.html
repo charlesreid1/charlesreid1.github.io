@@ -113,37 +113,35 @@
 <ul>
 <li><a href="#castles-problem">Overview: The Problem</a></li>
 <li><a href="#polyominoes">Polyominoes</a><ul>
-<li><a href="#castle-rules">Castle Rules for Polynominoes</a></li>
+<li><a href="#castle-rules">Castle Rules for Polyominoes</a></li>
 </ul>
 </li>
-<li><a href="#castles-enumerate">Don't Generate - Enumerate!</a></li>
+<li><a href="#castles-enumerate">Enumeration and Generation</a></li>
 </ul>
 <p><a name="castles-problem"></a></p>
 <h1 id="overview-the-problem">Overview: The Problem</h1>
-<p>In an earlier post, I mentioned <a href="https://charlesreid1.com/wiki/Project_Euler">my efforts on Project Euler problems</a>
-and the wide variety of problems there that can offer some profound mathematical insights.</p>
-<p>Given that the first post covered Project Euler problem 1, I thought it would be nice
-if the next problem cranked up the difficulty factor by an order of magnitude.
-<a href="https://projecteuler.net/problem=502">Project Euler Problem 502</a> is a very hairy combinatorics problem that required me to learn about 
+<p>In an earlier post, I mentioned <a href="https://charlesreid1.com/wiki/Project_Euler">my work on Project Euler problems</a>.</p>
+<p>Since the first post covered Project Euler problem 1, I thought it would be nice
+if the next problem cranked up the difficulty by an order of magnitude.
+<a href="https://projecteuler.net/problem=502">Project Euler Problem 502</a> is a hairy combinatorics problem that required me to learn
 a wide variety of combinatorial enumeration techniques.</p>
-<p>Let's start with the problem statement.</p>
 <h2 id="building-castles">Building Castles</h2>
-<p>Problem 502 is about building castles. The problem gives an <span class="math">\(M \times N\)</span> rectangular grid,
+<p>Problem 502 is about building castles. The problem gives an <span class="math">\(w \times h\)</span> rectangular grid,
 and asks us to count how many "castles" can be built on the rectangular grid, given its maximum
-height. </p>
-<p>Here is how the game works:</p>
-<p>First, start by defining a block as a rectangle of height 1, and an integer-valued length.
-A castle is a configuation of stacked blocks.</p>
-<p>For a game grid of size <span class="math">\(M \times N\)</span>, we can construct castles according to
+height.</p>
+<p>A block is a rectangle of height 1 and integer length.
+A castle is a configuration of stacked blocks.</p>
+<p>For a game grid of size <span class="math">\(w \times h\)</span>, we can construct castles according to
 the following rules:</p>
-<ul>
-<li>Blocks can be placed on top of other blocks, but no sticking out past edge</li>
-<li>All blocks aligned to grid</li>
-<li>Two neighboring blocks must have 1 unit of space between them</li>
-<li>Maximum achieved height of castle is EXACTLY M</li>
-<li>Castle is made from even number of blocks</li>
-</ul>
-<p>Here is an example W = 8, H = 5 castle given in more compact notation:</p>
+<ol>
+<li>Blocks can be placed on top of other blocks, but nothing sticks out past an edge</li>
+<li>All blocks are aligned to the grid</li>
+<li>Two neighboring blocks in a row have at least 1 unit of space between them</li>
+<li>The bottom row is one block that spans the full width</li>
+<li>The maximum height of the castle is exactly <span class="math">\(h\)</span></li>
+<li>The castle is made from an even number of blocks</li>
+</ol>
+<p>Here is a castle of width 8 and height 5:</p>
 <div class="highlight"><pre><span></span><code>  #   # 
   #   ##
  ## # ##
@@ -164,33 +162,28 @@ X XXXXXXXX X XXXXXXX X XXXXXXXX XXXXXXX XX XX XXXXXXXXXXXXXX XXXX XX XX X  XX XX
 XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 </code></pre></div>
 
-<p>Our objective in this problem is to enumerate all possible castles. Let <span class="math">\(F(x,y)\)</span> denote the number of 
-unique castles with a width of x and a height of exactly y. The problem gives use the trivial number
-<span class="math">\(F(4,2) = 10\)</span>. The problem also gives <span class="math">\(F(13,10)\)</span> and <span class="math">\(F(10,13)\)</span>, both of which are absolutely enormous numbers.</p>
-<p>This should be your first giant red flag that manual enumeration through a traversal of combinatoric space 
-is absolutely, positively out of the question. We'll explain why in more detail below, but suffice to say,
-there is a combinatoric explosion that occurs for castles larger than 10, so castles with a width of 
-1 trillion are going to get STUPID big.</p>
+<p>Our objective in this problem is to enumerate all possible castles. Let <span class="math">\(F(w,h)\)</span> denote the number of 
+unique castles with a width of <span class="math">\(w\)</span> and a height of exactly <span class="math">\(h\)</span>. The problem gives us
+<span class="math">\(F(4,2) = 10\)</span>. The problem also gives <span class="math">\(F(13,10)\)</span> and <span class="math">\(F(10,13)\)</span>, which are both enormous.</p>
+<p>These numbers rule out generating the castles one at a time.
+The count explodes once the width or height passes 10,
+and the question asks about castles 1 trillion blocks wide.</p>
 <p>Then we're given <span class="math">\(F(100,100)\)</span>, which is so enormous it has to be reported mod 1,000,000,007.</p>
 <p>Finally, the problem asks us the following whopper of a question:</p>
 <p>What is <span class="math">\(F(10^{12},100) + F(10^4, 10^4) + F(100,10^{12}) mod 1,000,000,007\)</span>? </p>
-<p>Whew.</p>
 <h2 id="the-scale-of-the-problem">The Scale of the Problem</h2>
-<p>For solving this problem it is important to take a step back and think through
-the size of the combinatoric space being searched, and what methods we have for 
-carving out that space.</p>
-<p>As already mentioned, the size of this problem - the actual number of 
-castles - is surely larger than the <a href="https://charlesreid1.com/wiki/Eddington_Number">Eddington numer</a>,
-the number of protons in the known universe. The numbers of combinations are 
-STUPID big. There's no way for the mind to fully wrap itself around the concept.</p>
-<p>The huge numbers involved means, we must have a closed-form expression for <span class="math">\(F(x,y)\)</span> that we can
-evaluate once to get each of the <span class="math">\(F(10^{12},100), F(10^4,10^4), F(100,10^{12})\)</span> required by the answer.
-Doing so much as counting to 1 trillion takes minutes on modern computers, so if you're doing anything else
+<p>Before picking a method, consider the size of the combinatoric space
+and the methods we have for carving it up.</p>
+<p>The number of castles in the question is surely larger than the <a href="https://charlesreid1.com/wiki/Eddington_Number">Eddington number</a>,
+the number of protons in the known universe. The numbers of combinations are
+STUPID big.</p>
+<p>The numbers are so large that we need a closed-form expression for <span class="math">\(F(w,h)\)</span> that we can
+evaluate once for each of the <span class="math">\(F(10^{12},100), F(10^4,10^4), F(100,10^{12})\)</span> required by the answer.
+Counting to 1 trillion takes minutes on a modern computer, so if you're doing anything else
 1 trillion times, you'll end up waiting a loooong time.</p>
 <h2 id="generating-functions">Generating Functions</h2>
-<p>As it turns out, there is indeed a combinatorial enumeration method that does
-not require explicitly finding or generating each permutation in order to count
-all permutations.  I have covered <a href="https://charlesreid1.com/wiki/Generating_Functions">generating
+<p>Generating functions count castles
+without generating each castle.  I have covered <a href="https://charlesreid1.com/wiki/Generating_Functions">generating
 functions</a> on the
 charlesreid1.com wiki.  The principal idea behind generating functions is the
 observation that we can rearrange the infinite series:</p>
@@ -212,16 +205,16 @@ and last, combine the generating functions of different rules or objects into a 
 <span class="math">\(\pi = \mathbb{N} \times \mathbb{N}\)</span>. </p>
 <p>Let a polyomino denote a two-dimensional shape formed by connecting contiguous unit square tiles
 together, all of which align to the 2D grid of integers <span class="math">\(\pi\)</span>. </p>
-<p>(Granted, this definition sounds a bit pedantic, as we're just describing stackable squares,
-but we need to keep the definition general because there are many kinds of polyomonioes,
-and many rules that we can set for how we arrange them.)</p>
+<p>(This definition sounds pedantic for stackable squares,
+but it stays general because there are many kinds of polyominoes,
+and many rules for how we arrange them.)</p>
 <p>If you have played <a href="https://en.wikipedia.org/wiki/Tetris">Tetris</a> before, or 
 John Conway's <a href="https://en.wikipedia.org/wiki/Conway%27s_Game_of_Life">Game of Life</a>, you will recognize
 polyominoes from those contexts.</p>
 <p>Now, we set up our generating function in terms of characteristics of the problem.</p>
-<p>It is very important to note that, while most of the rules are fairly straightforward to translate into
-a polyomonio type of framework, Rule 6 is not. In fact, it is probably Rule 6 that makes Problem 502
-so challenging. Were it not for Rule 6, this would be a nearly-trivial problem.</p>
+<p>Most of the rules translate into polyomino terms without trouble, but Rule 6 does not.
+Rule 6 is probably what makes Problem 502 so challenging. Without Rule 6, the problem is trivial: each of the <span class="math">\(w\)</span> columns takes a height from 1 to <span class="math">\(h\)</span>,
+and subtracting the castles that never reach height <span class="math">\(h\)</span> leaves <span class="math">\(h^w - (h-1)^w\)</span> castles.</p>
 <p>Let's review our castle construction rules and translate them into polyomino equivalents.</p>
 <p><a name="castle-rules"></a></p>
 <h2 id="castle-rules-for-polyominoes">Castle Rules for Polyominoes</h2>
@@ -229,7 +222,7 @@ so challenging. Were it not for Rule 6, this would be a nearly-trivial problem.<
 <p>We want to construct a multivariate ordinary generating function for our castles, since we have 
 several variables we want to change, and get back a total count of castles.</p>
 <p>The two most obvious variable choices for our generating function independent variables 
-are width <span class="math">\(x\)</span> and height <span class="math">\(y\)</span>. Surely, these must be in the final generating function.</p>
+are width <span class="math">\(w\)</span> and height <span class="math">\(h\)</span>, and both belong in the final generating function.</p>
 <p>However, this still doesn't give us enough information about the construction process 
 from step to step. Imagine that we place the first block on row 1.</p>
 <p>Then we may place as many blocks as we would like along row 2, wherever we would like 
@@ -244,16 +237,14 @@ variables our generating function might need.</p>
 <h3 id="rule-1-no-overhangs">Rule 1: No Overhangs</h3>
 <p>Rule 1 stipulates that blocks can be placed on top of
 other blocks as long as nothing sticks out past the end
-or hags out.</p>
-<p>This ensures that the resulting polyomino is column
-convex. Column convexity is the property that we can
-draw a vertical line through any column of the
-polyomino, and we only intersect the polyomino in two
-places. (No internal breaks.)</p>
-<p>This rule stipulates what kind of polyomino
-constructions are allowed.</p>
+or hangs out.</p>
+<p>This rule makes the resulting polyomino column
+convex. Column convexity is the property that a
+vertical line through any column of the
+polyomino meets the polyomino in one unbroken
+segment. (No internal breaks.)</p>
 <h3 id="rule-2-snap-to-grid">Rule 2: Snap to Grid</h3>
-<p>This rule is just saying that the unit squares in the
+<p>Rule 2 says that the unit squares in the
 castle problem match the unit squares of polyominoes,
 ensuring the problems are interchangeable.</p>
 <h3 id="rule-3-neighbor-blocks-need-space">Rule 3: Neighbor Blocks Need Space</h3>
@@ -263,40 +254,35 @@ or two blocks, this would make the final count of
 solutions much, much, much, much, much bigger than it
 should be.</p>
 <h3 id="rule-4-bottom-row-is-one-block">Rule 4: Bottom Row is One Block</h3>
-<p>This is more of an accounting-based rule, but we define
+<p>Rule 4 is an accounting rule: we define
 our castle construction process such that it begins with
 a completed row. This means that the number of blocks
 that we add on top of that single block must be odd
 overall.</p>
-<h3 id="rule-5-maximum-height-is-exactly-h">Rule 5: Maximum Height is Exactly H</h3>
-<p>As it turns out, the last two rules are the toughest -
-in a sense, because they are <strong>global</strong> conditions on
-the combinatoric solution that is being counted.  In
-other words, we will use generating functions to
-"construct" our combinatoric objects in a methodical
-way, and the challenge is on setting global conditions
-on the generating function's counted solutions.</p>
+<h3 id="rule-5-maximum-height-is-exactly-h">Rule 5: Maximum Height is Exactly h</h3>
+<p>Rules 5 and 6 are the toughest, because they are
+<strong>global</strong> conditions on the castle being counted.
+Generating functions "construct" combinatoric objects
+one piece at a time, and the challenge is to impose
+global conditions on the objects the generating
+function counts.</p>
 <h3 id="rule-6-even-number-of-blocks">Rule 6: Even Number of Blocks</h3>
-<p>Rule 6 is definitely what makes this problem difficult. </p>
-<p>Our approach is going to involve coming up with a 
-counting function - but this rule tells us that the
-counting function will need to have some way of
-accounting for the total number of blocks, and
-divide by or subtract a factor that accounts for
-castles with an odd number of blocks.</p>
+<p>Our approach is to find a counting function, and
+Rule 6 means the counting function needs a way to
+track the total number of blocks, and to divide by
+or subtract a factor that accounts for castles with
+an odd number of blocks.</p>
 <p><a name="castles-enumerate"></a></p>
-<h2 id="dont-generate-enumerate">Don't Generate - Enumerate!</h2>
-<p>We mentioned above that the number of possibilities
-here is huge, so this combinatorics problem falls 
-squarely in the realm of enumerating, not generating.</p>
-<p>That being said, and keeping in mind that the problem
-size blows up rapidly, it can still be useful to write
-an algorithm to generate castles for small values of
-width and height, to test formulas for these small
-values (and uncover corner cases!).</p>
+<h2 id="enumeration-and-generation">Enumeration and Generation</h2>
+<p>The number of castles is far too large to generate
+one castle at a time, so the solution has to count
+castles with a formula.</p>
+<p>A program that generates castles for small widths and
+heights is still useful for testing formulas on small
+values (and uncovering corner cases!).</p>
 <p>See <a href="https://charlesreid1.com/wiki/Project_Euler/502">Project Euler/502</a>
 on the charlesreid1.com wiki for continued work on
-this problem. </p>
+Problem 502.</p>
 <script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
     var align = "center",
         indent = "0em",
@@ -374,11 +360,11 @@ this problem. </p>
                     &nbsp;&nbsp;
                     <a href="https://charlesreid1.github.io/tag/mathematics.html">mathematics</a>
                     &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/factors.html">factors</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/sequences.html">sequences</a>
-                    &nbsp;&nbsp;
                     <a href="https://charlesreid1.github.io/tag/project-euler.html">project euler</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/combinatorics.html">combinatorics</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/generating-functions.html">generating functions</a>
                     &nbsp;&nbsp;
         </div>
 

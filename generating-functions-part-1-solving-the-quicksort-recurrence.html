@@ -110,27 +110,28 @@
     <div class="col-md-12" style="text-align: left;">
 
         <div class="entry-content"><p>This post is part 1 of a series on generating functions, based on notes
-we have been working through from Sedgewick and Flajolet's <em>Analysis of
-Algorithms</em> and Trotter's <em>Applied Combinatorics</em>. The full set of notes
+we have been working through from Sedgewick and Flajolet's <em>An Introduction
+to the Analysis of Algorithms</em> and Keller and Trotter's <em>Applied Combinatorics</em>. The full set of notes
 lives on our wiki:
 <a href="https://charlesreid1.com/wiki/Generating_Functions">Generating Functions</a>.</p>
-<p>Generating functions are one of those techniques that look completely
-mysterious the first time you see them, and then look like the obvious
-thing to do the tenth time you see them. They turn recurrences into
-functions, functions into series, and series back into closed forms for
-the coefficients you actually wanted. This post walks through one of the
-nicest applications: solving the recurrence relation for quicksort.</p>
+<p>A generating function packs a whole sequence into one function. A
+recurrence for the sequence becomes an equation for the function, and once
+we solve that equation, expanding the solution as a power series gives a
+closed form for each term. This post uses the method to solve the
+recurrence for the average cost of quicksort.</p>
 <h2 id="the-recurrence">The Recurrence</h2>
-<p>The average number of comparisons quicksort makes on an array of size <span class="math">\(n\)</span>
-satisfies the recurrence</p>
+<p>The average number of comparisons quicksort makes on an array of size <span class="math">\(n\)</span>,
+with all orderings of the input equally likely, satisfies <span class="math">\(C_0 = 0\)</span> and, for
+<span class="math">\(n \geq 1\)</span>, the recurrence</p>
 <div class="math">$$
 C_n = n + 1 + \dfrac{2}{n} \sum_{1 \leq k \leq n} C_{k-1}
 $$</div>
-<p>The <span class="math">\(n+1\)</span> term is the cost of the partition step. The sum averages the cost
-of recursing on the two subarrays over all possible choices of pivot.</p>
-<p>Staring at that sum inside the recurrence is not a great starting point.
-Everything on the right depends on every <span class="math">\(C_k\)</span> that came before. Generating
-functions are how we get out.</p>
+<p>The <span class="math">\(n+1\)</span> term is the cost of the partition step. If the pivot lands in
+position <span class="math">\(k\)</span>, the two subarrays cost <span class="math">\(C_{k-1} + C_{n-k}\)</span>; averaging over
+the <span class="math">\(n\)</span> positions and noting that the two subarray sums run over the same
+values gives the factor <span class="math">\(\tfrac{2}{n}\)</span>.</p>
+<p>The right side depends on every earlier term <span class="math">\(C_0, \dots, C_{n-1}\)</span>, so we
+cannot iterate one step back.</p>
 <h2 id="setting-up-the-generating-function">Setting Up the Generating Function</h2>
 <p>The plan is to introduce a generating function</p>
 <div class="math">$$
@@ -146,12 +147,13 @@ $$</div>
 <ul>
 <li>The left side is <span class="math">\(z C'(z)\)</span>, since taking a derivative and multiplying by <span class="math">\(z\)</span>
   pulls out an <span class="math">\(n\)</span> from each term of the series</li>
-<li>The first term on the right involves the second derivative of
-  <span class="math">\(\tfrac{1}{1-z}\)</span>, and simplifies to <span class="math">\(\tfrac{2}{(1-z)^3}\)</span></li>
-<li>The double sum is a partial-sum operation, which corresponds to multiplying
-  by <span class="math">\(\tfrac{1}{1-z}\)</span></li>
+<li>The first term on the right is <span class="math">\(z\)</span> times the second derivative of
+  <span class="math">\(\tfrac{1}{1-z}\)</span>, which is <span class="math">\(\tfrac{2z}{(1-z)^3}\)</span></li>
+<li>The double sum is a partial sum of the shifted sequence <span class="math">\(C_{k-1}\)</span>:
+  shifting multiplies by <span class="math">\(z\)</span>, and taking partial sums multiplies by
+  <span class="math">\(\tfrac{1}{1-z}\)</span>, so the term is <span class="math">\(\tfrac{2 z C(z)}{1-z}\)</span></li>
 </ul>
-<p>Putting it all together, we get</p>
+<p>Every term now carries a factor of <span class="math">\(z\)</span>. Dividing it out, we get</p>
 <div class="math">$$
 C'(z) = \dfrac{2}{(1-z)^3} + \dfrac{2 C(z)}{1 - z}
 $$</div>
@@ -167,7 +169,7 @@ $$</div>
 <div class="math">$$
 \left( (1-z)^2 C(z) \right)' = \dfrac{2}{1-z}
 $$</div>
-<p>Integrating both sides:</p>
+<p>Integrating both sides from <span class="math">\(0\)</span> to <span class="math">\(z\)</span>, and using <span class="math">\(C(0) = C_0 = 0\)</span>:</p>
 <div class="math">$$
 (1-z)^2 C(z) = 2 \ln \left( \dfrac{1}{1-z} \right)
 $$</div>
@@ -176,26 +178,25 @@ $$</div>
 C(z) = \dfrac{2}{(1-z)^2} \ln \left( \dfrac{1}{1-z} \right)
 $$</div>
 <p>That is the generating function for the average number of comparisons in
-quicksort. Not obvious.</p>
+quicksort.</p>
 <h2 id="reading-off-the-coefficient">Reading Off the Coefficient</h2>
 <p>Now we extract <span class="math">\(C_n = [z^n] C(z)\)</span>. The expression <span class="math">\(\tfrac{1}{(1-z)^2}\)</span> has
 the well-known expansion <span class="math">\(\sum (n+1) z^n\)</span>, and <span class="math">\(\ln \left( \tfrac{1}{1-z} \right)\)</span>
-has the expansion <span class="math">\(\sum \tfrac{z^k}{k}\)</span>, which is the generating function
-for the sequence <span class="math">\(H_k = 1 + \tfrac{1}{2} + \dots + \tfrac{1}{k}\)</span> (the
-harmonic numbers, once you divide by <span class="math">\(\tfrac{1}{1-z}\)</span> to accumulate).</p>
+has the expansion <span class="math">\(\sum_{k \geq 1} \tfrac{z^k}{k}\)</span>. Multiplying that by
+<span class="math">\(\tfrac{1}{1-z}\)</span> takes partial sums, so
+<span class="math">\(\tfrac{1}{1-z} \ln \left( \tfrac{1}{1-z} \right)\)</span> is the generating
+function of the harmonic numbers
+<span class="math">\(H_k = 1 + \tfrac{1}{2} + \dots + \tfrac{1}{k}\)</span>.</p>
 <p>Working through the convolution, we land at</p>
 <div class="math">$$
 C_n = 2(n+1)(H_{n+1} - 1)
 $$</div>
 <p>That is the closed form. Since <span class="math">\(H_n \approx \ln n + \gamma\)</span> for large <span class="math">\(n\)</span>,
-this gives <span class="math">\(C_n \sim 2 n \ln n\)</span>, which recovers the familiar
-<span class="math">\(O(n \log n)\)</span> average case for quicksort - with an actual constant in front
-of it.</p>
-<h2 id="why-this-is-worth-learning">Why This Is Worth Learning</h2>
-<p>The reason this technique is so satisfying is that we started with a
-recurrence that looked completely intractable - <span class="math">\(C_n\)</span> depends on the entire
-prefix <span class="math">\(C_0, C_1, \dots, C_{n-1}\)</span> - and ended with a clean closed form.</p>
-<p>The mechanical steps are:</p>
+this gives <span class="math">\(C_n \sim 2 n \ln n\)</span>, the familiar
+<span class="math">\(O(n \log n)\)</span> average case for quicksort with its constant.</p>
+<h2 id="summary-of-the-method">Summary of the Method</h2>
+<p>We started with a recurrence in which <span class="math">\(C_n\)</span> depends on the entire prefix
+<span class="math">\(C_0, C_1, \dots, C_{n-1}\)</span> and ended with a closed form. The steps are:</p>
 <ol>
 <li>Turn the recurrence into a functional equation in <span class="math">\(C(z)\)</span> by multiplying
    by <span class="math">\(z^n\)</span> and summing.</li>
@@ -204,7 +205,7 @@ prefix <span class="math">\(C_0, C_1, \dots, C_{n-1}\)</span> - and ended with a
 <li>Extract the <span class="math">\(n\)</span>-th coefficient of the solution.</li>
 </ol>
 <p>In upcoming posts in this series, we will look at simpler examples that
-show how the coefficient extraction step works, including a nice puzzle
+show how the coefficient extraction step works, including a puzzle
 about distributing colored marbles into cans with weird constraints.</p>
 <h2 id="references">References</h2>
 <ul>

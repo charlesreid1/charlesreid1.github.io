@@ -99,6 +99,964 @@
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
+                The Josephus Problem: Part 5: Solving the General Case
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2019-03-24T14:00:00-07:00" pubdate>Sunday 03/24/2019</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><p>This is Part 5 of an N-part series.</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">The Josephus Problem: Part 1: The Problem</a></li>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">The Josephus Problem: Part 2: Two Examples</a></li>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">The Josephus Problem: Part 3: Solving the Double Step Case</a></li>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S</a></li>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html">The Josephus Problem: Part 5: Solving the General Case</a></li>
+</ul>
+<div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#solving-the-general-case">Solving the General Case</a></li>
+<li><a href="#simulation">Simulation</a></li>
+<li><a href="#recurrence-on-circle-size">Recurrence on Circle Size</a></li>
+<li><a href="#algorithm-s-for-any-step-size">Algorithm S for Any Step Size</a><ul>
+<li><a href="#the-algorithm">The Algorithm</a></li>
+<li><a href="#labeling-the-circle-for-n-8-m-4">Labeling the Circle for n = 8, m = 4</a></li>
+<li><a href="#the-backward-step">The Backward Step</a></li>
+<li><a href="#checking-part-1s-diagram">Checking Part 1's Diagram</a></li>
+<li><a href="#length-of-the-backward-chain">Length of the Backward Chain</a></li>
+</ul>
+</li>
+<li><a href="#knuths-exercise-n-24-m-11">Knuth's Exercise: n = 24, m = 11</a></li>
+<li><a href="#general-case-summary">General Case Summary</a></li>
+</ul>
+</div>
+<h2 id="solving-the-general-case">Solving the General Case</h2>
+<p>In <a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">Part 3</a>
+and <a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">Part 4</a>
+we solved the Josephus problem for a step size of <span class="math">\(m = 2\)</span>.
+Both solutions leaned on the number 2: Algorithm D doubles numbers
+modulo <span class="math">\(2n + 1\)</span>, and the backward step in Algorithm S doubles a label
+and subtracts <span class="math">\(2n + 1\)</span>. For a general step size <span class="math">\(m\)</span>, there is no
+doubling to lean on.</p>
+<p>In this blog post we cover three ways to solve the general case:</p>
+<ul>
+<li>Simulation, which walks around the circle and computes the
+  full removal order</li>
+<li>A recurrence on the circle size, which finds the last item
+  removed with <span class="math">\(n\)</span> lines of arithmetic</li>
+<li>Algorithm S for any step size, which finds the <span class="math">\(k^{th}\)</span> item
+  removed without walking around the circle</li>
+</ul>
+<p>Our running example is the case Knuth gives in his problem statement,
+<span class="math">\(n = 8, m = 4\)</span>, whose solution is <span class="math">\(54613872\)</span> (see
+<a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">Part 2</a>
+for the step-by-step diagrams). At the end we answer the question
+Knuth asks in the exercise, the order of execution for <span class="math">\(n = 24, m = 11\)</span>.</p>
+<table>
+<tr>
+<td>
+<b>Circle index:</b><br />
+<img alt="josephus circle n = 8 m = 4 indexed by circle location"
+src="images/josephus_8_4_circleix.png" width="350px" />
+</td>
+<td>
+<b>Removal index:</b><br />
+<img alt="josephus circle n = 8 m = 4 indexed by removal order"
+src="images/josephus_8_4_removalix.png" width="350px" />
+</td>
+</tr>
+</table>
+
+<h2 id="simulation">Simulation</h2>
+<p>The most direct method is the walk we carried out by hand in Part 2:
+walk around the circle, count off <span class="math">\(m\)</span> items, remove the <span class="math">\(m^{th}\)</span> item,
+and repeat until the circle is empty.</p>
+<p>In <a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">Part 1</a>
+we used a circular linked list to model the circle. The Python version
+below uses a plain Python list, and jumps from one removal to the next
+with modular arithmetic:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span> <span class="nf">josephus</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">):</span>
+    <span class="n">circle</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">while</span> <span class="n">circle</span><span class="p">:</span>
+        <span class="n">i</span> <span class="o">=</span> <span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="n">m</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="nb">len</span><span class="p">(</span><span class="n">circle</span><span class="p">)</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">circle</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">i</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">order</span>
+</code></pre></div>
+
+<p>After each <code>pop</code>, the item after the removed item slides into index <code>i</code>,
+so the next count starts from index <code>i</code>. Running <code>josephus(8, 4)</code> gives</p>
+<div class="highlight"><pre><span></span><code>[4, 8, 5, 2, 1, 3, 7, 6]
+</code></pre></div>
+
+<p>which is the list of items in the order they are removed: item 4 goes
+first, item 8 goes second, and item 6 goes last. Inverting this list
+(item 1 sits at position 5 of the list, item 2 sits at position 4,
+and so on) gives Knuth's answer, <span class="math">\(54613872\)</span>.</p>
+<p>The simulation computes the entire removal order. With a linked list,
+each removal walks <span class="math">\(m - 1\)</span> nodes, so simulating the whole circle takes
+about <span class="math">\(n(m - 1)\)</span> steps. That cost is fine for a computer and 8 sushi
+plates, and a lot less fine for a person and 5 million sushi plates.</p>
+<h2 id="recurrence-on-circle-size">Recurrence on Circle Size</h2>
+<p>If we only want to know which item goes last, we can skip the circle
+and work with the circle size instead.</p>
+<p>Write <span class="math">\(J(c)\)</span> for the circle position of the last item removed from
+a circle of <span class="math">\(c\)</span> items with step size <span class="math">\(m\)</span>. A circle of 1 item is easy:</p>
+<div class="math">$$
+J(1) = 1
+$$</div>
+<p>Now take a circle of <span class="math">\(c\)</span> items. The first removal takes out the item
+at position <span class="math">\(m\)</span> (wrapping around the circle if <span class="math">\(m &gt; c\)</span>), and counting
+starts again at the item right after the removed item. Renumber the
+<span class="math">\(c - 1\)</span> items left in the circle, starting from that item as item 1.
+The renumbered circle is a Josephus circle of size <span class="math">\(c - 1\)</span> with the
+same step size, so its last item removed is renumbered item <span class="math">\(J(c - 1)\)</span>.</p>
+<p>Renumbered item <span class="math">\(r\)</span> sits <span class="math">\(r\)</span> places past the removed item, which puts
+it at old position <span class="math">\(((r + m - 1) \mod c) + 1\)</span>. Plugging in
+<span class="math">\(r = J(c - 1)\)</span>:</p>
+<div class="math">$$
+J(c) = \left( \left( J(c - 1) + m - 1 \right) \mod c \right) + 1
+$$</div>
+<p>Here is the recurrence carried out for <span class="math">\(n = 8, m = 4\)</span>:</p>
+<div class="highlight"><pre><span></span><code> c  | J(c-1) + 3 | mod c | J(c)
+----|------------|-------|------
+ 1  |     -      |   -   |   1
+ 2  |     4      |   0   |   1
+ 3  |     4      |   1   |   2
+ 4  |     5      |   1   |   2
+ 5  |     5      |   0   |   1
+ 6  |     4      |   4   |   5
+ 7  |     8      |   1   |   2
+ 8  |     5      |   5   |   6
+</code></pre></div>
+
+<p>Item 6 is removed last, and Knuth's answer <span class="math">\(54613872\)</span> agrees: the sixth
+digit is 8.</p>
+<p>In Python:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span> <span class="nf">last_item</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">):</span>
+    <span class="n">j</span> <span class="o">=</span> <span class="mi">1</span>
+    <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+        <span class="n">j</span> <span class="o">=</span> <span class="p">(</span><span class="n">j</span> <span class="o">+</span> <span class="n">m</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="n">c</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="k">return</span> <span class="n">j</span>
+</code></pre></div>
+
+<p>The recurrence takes <span class="math">\(n - 1\)</span> steps of arithmetic and never builds a
+circle. The recurrence only answers one question: which item goes
+last.</p>
+<p><br />
+<br /></p>
+<hr>
+<p><br />
+<br /></p>
+<h2 id="algorithm-s-for-any-step-size">Algorithm S for Any Step Size</h2>
+<p>At the end of Part 4 we noted that Algorithm S extends to any step
+size <span class="math">\(m\)</span>.</p>
+<h3 id="the-algorithm">The Algorithm</h3>
+<p>Start with the <span class="math">\(n\)</span> items in the circle labeled <span class="math">\(1 \dots n\)</span> by circle
+position. Walk around the circle starting at item 1, and at each item:</p>
+<ol>
+<li>
+<p>If the item's label is a multiple of <span class="math">\(m\)</span>, say <span class="math">\(mk\)</span>, remove the item.
+   It is the <span class="math">\(k^{th}\)</span> item removed.</p>
+</li>
+<li>
+<p>Otherwise, skip the item and give it the next unused label,
+   starting from <span class="math">\(n + 1\)</span>.</p>
+</li>
+<li>
+<p>Move to the next item still in the circle, and repeat until the
+   circle is empty.</p>
+</li>
+</ol>
+<p>Fact 4 from Part 4 (the labels are visited in increasing order) never
+used the step size, so it holds for any <span class="math">\(m\)</span>. The walk visits labels
+1, 2, 3, and up, skipping <span class="math">\(m - 1\)</span> labels and removing the next label.
+Each of the <span class="math">\(n\)</span> removals comes after <span class="math">\(m - 1\)</span> skips, so the skips hand
+out <span class="math">\(n(m - 1)\)</span> new labels, and the labels run from 1 to <span class="math">\(mn\)</span>.</p>
+<h3 id="labeling-the-circle-for-n-8-m-4">Labeling the Circle for n = 8, m = 4</h3>
+<p>The first pass around the circle visits labels 1 through 8:</p>
+<div class="highlight"><pre><span></span><code> label | item | action
+-------|------|------------------------
+   1   |   1  | skip, relabel as 9
+   2   |   2  | skip, relabel as 10
+   3   |   3  | skip, relabel as 11
+   4   |   4  | remove (1st)
+   5   |   5  | skip, relabel as 12
+   6   |   6  | skip, relabel as 13
+   7   |   7  | skip, relabel as 14
+   8   |   8  | remove (2nd)
+</code></pre></div>
+
+<p>The walk continues through label 32 <span class="math">\(= mn\)</span>. Collecting the labels
+for each item:</p>
+<div class="highlight"><pre><span></span><code> item | labels                                 | removed
+------|----------------------------------------|---------
+   1  | 1, 9, 15, 20                           |   5th
+   2  | 2, 10, 16                              |   4th
+   3  | 3, 11, 17, 21, 24                      |   6th
+   4  | 4                                      |   1st
+   5  | 5, 12                                  |   3rd
+   6  | 6, 13, 18, 22, 25, 27, 29, 30, 31, 32  |   8th
+   7  | 7, 14, 19, 23, 26, 28                  |   7th
+   8  | 8                                      |   2nd
+</code></pre></div>
+
+<p>The removal index of each item is its last label divided by 4. Reading
+down the last column gives <span class="math">\(54613872\)</span>, Knuth's answer again.</p>
+<p>Item 6 collects ten labels on its way to being removed last. Near the
+end, items 6 and 7 are the only items left, and item 6 gets skipped
+three times in a row once item 7 is gone.</p>
+<h3 id="the-backward-step">The Backward Step</h3>
+<p>In Part 4, Fact 7 told us which label an item held before its current
+label. The same idea works for any <span class="math">\(m\)</span>, with a little more bookkeeping.</p>
+<p>The labels come in blocks of <span class="math">\(m\)</span>: <span class="math">\(m - 1\)</span> skips followed by one
+removal. Label <span class="math">\(L &gt; n\)</span> was handed out by skip number <span class="math">\(s = L - n\)</span>.
+The <span class="math">\(s^{th}\)</span> skip falls in block number
+<span class="math">\(\left\lfloor (s - 1)/(m - 1) \right\rfloor + 1\)</span>, and each earlier
+block holds one removal label, so the <span class="math">\(s^{th}\)</span> skip happens at label</p>
+<div class="math">$$
+s + \left\lfloor{ \frac{s - 1}{m - 1} }\right\rfloor
+$$</div>
+<p>That label is the label the same item held before label <span class="math">\(L\)</span>.
+For <span class="math">\(m = 2\)</span> this formula reduces to <span class="math">\(2s - 1\)</span>, the backward step
+from Part 4.</p>
+<p>To find the item removed <span class="math">\(k^{th}\)</span>, start at label <span class="math">\(mk\)</span> and apply
+the backward step until the label is <span class="math">\(n\)</span> or smaller. For <span class="math">\(n = 8, m = 4\)</span>,
+Knuth tells us the first man is fifth to go. Starting from label
+<span class="math">\(4 \times 5 = 20\)</span>:</p>
+<ul>
+<li><span class="math">\(L = 20\)</span>: <span class="math">\(s = 12\)</span>, and <span class="math">\(12 + \lfloor 11/3 \rfloor = 15\)</span></li>
+<li><span class="math">\(L = 15\)</span>: <span class="math">\(s = 7\)</span>, and <span class="math">\(7 + \lfloor 6/3 \rfloor = 9\)</span></li>
+<li><span class="math">\(L = 9\)</span>: <span class="math">\(s = 1\)</span>, and <span class="math">\(1 + \lfloor 0/3 \rfloor = 1\)</span></li>
+</ul>
+<p>The chain <span class="math">\(20 \rightarrow 15 \rightarrow 9 \rightarrow 1\)</span> lands on
+item 1, and the labels match item 1's row of the table in reverse.</p>
+<p>In Python:</p>
+<div class="highlight"><pre><span></span><code><span class="k">def</span> <span class="nf">removed_kth</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="n">k</span><span class="p">):</span>
+    <span class="c1"># circle position of the k-th item removed, for m &gt;= 2</span>
+    <span class="n">L</span> <span class="o">=</span> <span class="n">m</span> <span class="o">*</span> <span class="n">k</span>
+    <span class="k">while</span> <span class="n">L</span> <span class="o">&gt;</span> <span class="n">n</span><span class="p">:</span>
+        <span class="n">s</span> <span class="o">=</span> <span class="n">L</span> <span class="o">-</span> <span class="n">n</span>
+        <span class="n">L</span> <span class="o">=</span> <span class="n">s</span> <span class="o">+</span> <span class="p">(</span><span class="n">s</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="p">(</span><span class="n">m</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">L</span>
+</code></pre></div>
+
+<h3 id="checking-part-1s-diagram">Checking Part 1's Diagram</h3>
+<p>The TikZ code in Part 1 drew the Josephus permutation for <span class="math">\(n = 11, m = 4\)</span>:</p>
+<p><img alt="josephus circle diagram for n = 11 m = 4 with directed edges"
+src="images/poly_directed_circ.png" width="350px" /></p>
+<div class="math">$$
+\left( 1 \, 3 \, 7 \, 6 \, 4 \right)
+\left( 2 \, 8 \right)
+\left( 5 \, 9 \, 11 \right)
+\left( 10 \right)
+$$</div>
+<p>The cycle <span class="math">\((5 \, 9 \, 11)\)</span> includes <span class="math">\(9 \rightarrow 11\)</span>, so item 9
+should be removed last. The backward chain from label <span class="math">\(4 \times 11 = 44\)</span>:</p>
+<div class="math">$$
+44 \rightarrow 43 \rightarrow 42 \rightarrow 41 \rightarrow 39
+\rightarrow 37 \rightarrow 34 \rightarrow 30 \rightarrow 25
+\rightarrow 18 \rightarrow 9
+$$</div>
+<p>lands on item 9.</p>
+<h3 id="length-of-the-backward-chain">Length of the Backward Chain</h3>
+<p>In Part 4, each backward step doubled the gap between a label and
+<span class="math">\(2n + 1\)</span>. For a general step size, measure the gap from the top label,
+<span class="math">\(g = mn - L\)</span>. Dropping the floor in the backward step gives
+<span class="math">\(L' \leq (ms - 1)/(m - 1)\)</span>, and with <span class="math">\(s = L - n\)</span>,</p>
+<div class="math">$$
+g' = mn - L' \geq \frac{m g + 1}{m - 1}
+$$</div>
+<p>Each backward step multiplies the gap by at least <span class="math">\(m/(m - 1)\)</span>.
+The chain for the last item starts at a gap of 0, reaches a gap of
+at least 1 after one step, and stops once the gap reaches <span class="math">\((m - 1)n\)</span>,
+so the chain takes at most</p>
+<div class="math">$$
+1 + \log_{m/(m-1)} \left( (m - 1) n \right)
+$$</div>
+<p>steps. For a fixed step size, the chain length grows with the
+logarithm of <span class="math">\(n\)</span>, while the cost of the simulation grows with <span class="math">\(n\)</span> itself.
+With 5 million sushi plates, the chain for the last plate takes
+39 steps when <span class="math">\(m = 3\)</span> and 167 steps when <span class="math">\(m = 11\)</span>.</p>
+<p>For small circles with long steps, the chain can take more steps
+than the recurrence. For <span class="math">\(n = 24, m = 11\)</span>, the chain for the last
+item takes 39 steps, and the recurrence takes 23 steps. Algorithm S
+pays off when <span class="math">\(n\)</span> is large compared with <span class="math">\(m\)</span>.</p>
+<p><br />
+<br /></p>
+<hr>
+<p><br />
+<br /></p>
+<h2 id="knuths-exercise-n-24-m-11">Knuth's Exercise: n = 24, m = 11</h2>
+<p>Back in Part 1 we quoted Knuth's exercise:</p>
+<blockquote>
+<p>Write a program which prints out the order of execution when
+<span class="math">\(n = 24, m = 11\)</span>.</p>
+</blockquote>
+<p>Running <code>josephus(24, 11)</code> gives the items in the order they are
+removed:</p>
+<div class="highlight"><pre><span></span><code>11, 22,  9, 21, 10, 24, 14,  4,
+19, 13,  6,  2, 23, 20,  1,  5,
+12, 18, 16, 17,  8,  3,  7, 15
+</code></pre></div>
+
+<p>In the format Knuth uses for <span class="math">\(n = 8, m = 4\)</span> (for each man in the
+circle, his place in the execution order), the answer is</p>
+<div class="highlight"><pre><span></span><code>15, 12, 22,  8, 16, 11, 23, 21,
+ 3,  5,  1, 17, 10,  7, 24, 19,
+20, 18,  9, 14,  4,  2, 13,  6
+</code></pre></div>
+
+<p>The first man is fifteenth to go, the second man is twelfth to go,
+and so on. Written in cycle form:</p>
+<div class="math">$$
+\left( 1 \, 15 \, 24 \, 6 \, 11 \right)
+\left( 2 \, 12 \, 17 \, 20 \, 14 \, 7 \, 23 \, 13 \, 10 \, 5 \, 16 \, 19 \, 9 \, 3 \, 22 \right)
+\left( 4 \, 8 \, 21 \right)
+\left( 18 \right)
+$$</div>
+<p>The cycle <span class="math">\((18)\)</span> means man 18 is executed eighteenth.
+All three methods agree on the last man: the simulation ends with 15,
+<code>last_item(24, 11)</code> returns 15, and <code>removed_kth(24, 11, 24)</code> returns 15.</p>
+<h2 id="general-case-summary">General Case Summary</h2>
+<p>The three methods answer different questions at different costs:</p>
+<ol>
+<li>
+<p><strong>Simulation:</strong> walk the circle and remove every <span class="math">\(m^{th}\)</span> item.
+   Gives the full removal order in about <span class="math">\(n(m - 1)\)</span> steps.</p>
+</li>
+<li>
+<p><strong>Recurrence on circle size:</strong> start from <span class="math">\(J(1) = 1\)</span> and apply
+   <span class="math">\(J(c) = ((J(c - 1) + m - 1) \mod c) + 1\)</span> up to <span class="math">\(c = n\)</span>.
+   Gives the last item removed in <span class="math">\(n - 1\)</span> steps.</p>
+</li>
+<li>
+<p><strong>Algorithm S:</strong> start at label <span class="math">\(mk\)</span> and apply the backward step
+   <span class="math">\(s + \lfloor (s - 1)/(m - 1) \rfloor\)</span>, with <span class="math">\(s = L - n\)</span>, until the
+   label is <span class="math">\(n\)</span> or smaller. Gives the <span class="math">\(k^{th}\)</span> item removed in a number
+   of steps that grows with the logarithm of <span class="math">\(n\)</span>.</p>
+</li>
+</ol>
+<p>So if you find yourself in Knuth's circle of 24 men with every
+eleventh man executed, ask for position 15. You will be the last man
+left in the circle, with 23 executions' worth of time to talk your
+way out.</p>
+<script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
+    var align = "center",
+        indent = "0em",
+        linebreak = "false";
+
+    if (false) {
+        align = (screen.width < 768) ? "left" : align;
+        indent = (screen.width < 768) ? "0em" : indent;
+        linebreak = (screen.width < 768) ? 'true' : linebreak;
+    }
+
+    var mathjaxscript = document.createElement('script');
+    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
+    mathjaxscript.type = 'text/javascript';
+    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
+
+    var configscript = document.createElement('script');
+    configscript.type = 'text/x-mathjax-config';
+    configscript[(window.opera ? "innerHTML" : "text")] =
+        "MathJax.Hub.Config({" +
+        "    config: ['MMLorHTML.js']," +
+        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
+        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
+        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
+        "    displayAlign: '"+ align +"'," +
+        "    displayIndent: '"+ indent +"'," +
+        "    showMathMenu: true," +
+        "    messageStyle: 'normal'," +
+        "    tex2jax: { " +
+        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
+        "        displayMath: [ ['$$','$$'] ]," +
+        "        processEscapes: true," +
+        "        preview: 'TeX'," +
+        "    }, " +
+        "    'HTML-CSS': { " +
+        "        availableFonts: ['STIX', 'TeX']," +
+        "        preferredFont: 'STIX'," +
+        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
+        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
+        "    }, " +
+        "}); " +
+        "if ('default' !== 'default') {" +
+            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
+                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
+                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
+                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
+                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
+                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
+            "});" +
+            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
+                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
+                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
+                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
+                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
+                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
+            "});" +
+        "}";
+
+    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
+    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
+}
+</script></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/graphs.html">graphs</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/puzzles.html">puzzles</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/algorithms.html">algorithms</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/josephus.html">josephus</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/latex.html">latex</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/combinatorics.html">combinatorics</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+  	            	</article>
+  	            	<article>
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2019-03-23T14:00:00-07:00" pubdate>Saturday 03/23/2019</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><p>This is Part 4 of an N-part series.</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">The Josephus Problem: Part 1: The Problem</a></li>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">The Josephus Problem: Part 2: Two Examples</a></li>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">The Josephus Problem: Part 3: Solving the Double Step Case</a></li>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S</a></li>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html">The Josephus Problem: Part 5: Solving the General Case</a></li>
+</ul>
+<div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#solving-the-double-step-case-again">Solving the Double Step Case, Again</a></li>
+<li><a href="#algorithm-s-label-skipped-nodes">Algorithm S: Label Skipped Nodes</a><ul>
+<li><a href="#the-algorithm">The Algorithm</a></li>
+<li><a href="#labeling-the-circle-for-n-11">Labeling the Circle for n = 11</a></li>
+<li><a href="#reading-off-the-josephus-permutation">Reading Off the Josephus Permutation</a></li>
+</ul>
+</li>
+<li><a href="#the-logic-behind-algorithm-s">The Logic Behind Algorithm S</a></li>
+<li><a href="#connecting-algorithm-s-to-algorithm-d">Connecting Algorithm S to Algorithm D</a></li>
+<li><a href="#shortcut-for-any-removal-index">Shortcut for Any Removal Index</a><ul>
+<li><a href="#the-last-item-removed">The Last Item Removed</a></li>
+<li><a href="#the-sushi-boat-question">The Sushi Boat Question</a></li>
+</ul>
+</li>
+<li><a href="#algorithm-s-summary">Algorithm S Summary</a></li>
+<li><a href="#next-steps-the-general-case">Next Steps: The General Case</a></li>
+</ul>
+</div>
+<h2 id="solving-the-double-step-case-again">Solving the Double Step Case, Again</h2>
+<p>In <a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">Part 3</a>
+we mentioned that the Josephus Problem for a step size of <span class="math">\(m = 2\)</span>
+can be solved two ways:</p>
+<ul>
+<li>Algorithm D: Doubling Permutation Algorithm</li>
+<li>Algorithm S: Label Skipped Nodes Algorithm</li>
+</ul>
+<p>Part 3 covered Algorithm D, which writes the doubling
+permutation of <span class="math">\(\{1, 2, \dots, 2n\}\)</span>, factors it into cycles,
+reverses the cycles, and erases every number larger than <span class="math">\(n\)</span>.
+We saw that the recipe works, and we saw where the powers of 2
+come from, but we never pinned down why reversing and erasing
+produces the Josephus permutation.</p>
+<p>In this blog post we cover Algorithm S, which hands out new
+labels to the items that get skipped as we walk around the circle.
+Algorithm S is easy to carry out by hand and easy to reason about,
+and once we understand why Algorithm S works, we get the explanation
+for Algorithm D for free: the doubling permutation is Algorithm S
+run backwards.</p>
+<h2 id="algorithm-s-label-skipped-nodes">Algorithm S: Label Skipped Nodes</h2>
+<h3 id="the-algorithm">The Algorithm</h3>
+<p>Start with the <span class="math">\(n\)</span> items in the circle labeled <span class="math">\(1 \dots n\)</span>
+by their position in the circle, the same as in the previous posts.
+Then walk around the circle starting at item 1, and at each item:</p>
+<ol>
+<li>
+<p>If the item has an odd label, skip the item and give it
+   the next unused label. The first item skipped gets label <span class="math">\(n+1\)</span>,
+   the second item skipped gets label <span class="math">\(n+2\)</span>, and so on.</p>
+</li>
+<li>
+<p>If the item has an even label <span class="math">\(2k\)</span>, remove the item from
+   the circle. It is the <span class="math">\(k^{th}\)</span> item removed.</p>
+</li>
+<li>
+<p>Move to the next item still in the circle, and repeat
+   until the circle is empty.</p>
+</li>
+</ol>
+<h3 id="labeling-the-circle-for-n-11">Labeling the Circle for n = 11</h3>
+<p>We will use the example from
+<a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">Part 2</a>
+and Part 3, <span class="math">\(n = 11, m = 2\)</span>.</p>
+<p>The first pass around the circle visits labels 1 through 11.
+Item 1 is skipped and gets label 12, item 2 is removed first,
+item 3 is skipped and gets label 13, and so on around the circle:</p>
+<div class="highlight"><pre><span></span><code> label | item | action
+-------|------|------------------------
+   1   |   1  | skip, relabel as 12
+   2   |   2  | remove (1st)
+   3   |   3  | skip, relabel as 13
+   4   |   4  | remove (2nd)
+   5   |   5  | skip, relabel as 14
+   6   |   6  | remove (3rd)
+   7   |   7  | skip, relabel as 15
+   8   |   8  | remove (4th)
+   9   |   9  | skip, relabel as 16
+  10   |  10  | remove (5th)
+  11   |  11  | skip, relabel as 17
+</code></pre></div>
+
+<p>After the first pass, items 1, 3, 5, 7, 9, and 11 are left
+in the circle, holding labels 12 through 17. The new labels
+were handed out in circle order, so the second pass visits
+labels 12, 13, 14, and up in order, and the same odd and even
+rule keeps working:</p>
+<div class="highlight"><pre><span></span><code> label | item | action
+-------|------|------------------------
+  12   |   1  | remove (6th)
+  13   |   3  | skip, relabel as 18
+  14   |   5  | remove (7th)
+  15   |   7  | skip, relabel as 19
+  16   |   9  | remove (8th)
+  17   |  11  | skip, relabel as 20
+  18   |   3  | remove (9th)
+  19   |   7  | skip, relabel as 21
+  20   |  11  | remove (10th)
+  21   |   7  | skip, relabel as 22
+  22   |   7  | remove (11th)
+</code></pre></div>
+
+<p>Near the end, item 7 is alone in the circle. We count past
+item 7 once (label 21 becomes label 22), land on item 7 again,
+and remove it holding label <span class="math">\(2n = 22\)</span>.</p>
+<h3 id="reading-off-the-josephus-permutation">Reading Off the Josephus Permutation</h3>
+<p>Now collect the labels for each item. The removal index
+of each item is half of its last label:</p>
+<div class="highlight"><pre><span></span><code> item | labels             | removed
+------|--------------------|---------
+   1  |  1, 12             |   6th
+   2  |  2                 |   1st
+   3  |  3, 13, 18         |   9th
+   4  |  4                 |   2nd
+   5  |  5, 14             |   7th
+   6  |  6                 |   3rd
+   7  |  7, 15, 19, 21, 22 |  11th
+   8  |  8                 |   4th
+   9  |  9, 16             |   8th
+  10  | 10                 |   5th
+  11  | 11, 17, 20         |  10th
+</code></pre></div>
+
+<p>Writing the circle position on the top row and the
+removal index on the bottom row gives the two-row form
+of the Josephus permutation:</p>
+<div class="math">$$
+\bigl(\begin{smallmatrix}
+     1 &amp;  2 &amp;  3 &amp;  4 &amp;  5 &amp;  6 &amp;  7 &amp;  8 &amp;  9 &amp; 10 &amp; 11 \\
+     6 &amp;  1 &amp;  9 &amp;  2 &amp;  7 &amp;  3 &amp; 11 &amp;  4 &amp;  8 &amp;  5 &amp; 10
+\end{smallmatrix}\bigr)
+$$</div>
+<p>and factoring it into cycles gives:</p>
+<div class="math">$$
+\left( 1 \, 6 \, 3 \, 9 \, 8 \, 4 \, 2 \right)
+\left( 5 \, 7 \, 11 \, 10 \right)
+$$</div>
+<p>The cycles match the solution from Part 2 and the
+solution from Algorithm D in Part 3:</p>
+<table>
+<tr>
+<td>
+<b>Circle index:</b><br />
+<img alt="josephus circle n = 11 m = 2 indexed by circle location"
+src="images/josephus_11_2_circleix.png" width="350px" />
+</td>
+<td>
+<b>Removal index:</b><br />
+<img alt="josephus circle n = 11 m = 2 indexed by removal order"
+src="images/josephus_11_2_removalix.png" width="350px" />
+</td>
+</tr>
+</table>
+
+<p>Congratulations, you solved the problem again! This time there
+was no permutation to factor and nothing to reverse.</p>
+<p><br />
+<br /></p>
+<hr>
+<p><br />
+<br /></p>
+<h2 id="the-logic-behind-algorithm-s">The Logic Behind Algorithm S</h2>
+<p>Part 3 stated Facts 1 through 3. Facts 4 through 7 are about
+the labels.</p>
+<p><br /></p>
+<p><strong>Fact 4: The labels are visited in increasing order.</strong></p>
+<p>(Explanation: The first pass visits labels 1 through <span class="math">\(n\)</span> in order.
+Each new label goes to the item we are standing on, and the new
+labels count up from <span class="math">\(n+1\)</span>, so the items left in the circle hold
+increasing labels in circle order. Each later pass visits the
+remaining labels in increasing order.)</p>
+<p><br /></p>
+<p><strong>Fact 5: Every odd label is skipped, every even label is removed,
+and label <span class="math">\(2k\)</span> is the <span class="math">\(k^{th}\)</span> item removed.</strong></p>
+<p>(Explanation: With a step size of 2, the walk alternates between
+skipping an item and removing an item, starting with a skip.
+By Fact 4, the <span class="math">\(L^{th}\)</span> item we visit holds label <span class="math">\(L\)</span>, so the odd
+labels land on skips and the even labels land on removals.
+Label 2 is the first removal, label 4 is the second removal,
+and label <span class="math">\(2k\)</span> is the <span class="math">\(k^{th}\)</span> removal.)</p>
+<p><br /></p>
+<p><strong>Fact 6: The labels run from 1 to <span class="math">\(2n\)</span>.</strong></p>
+<p>(Explanation: Each of the <span class="math">\(n\)</span> items is removed once, which takes
+<span class="math">\(n\)</span> removals, and each removal comes after one skip, which
+takes <span class="math">\(n\)</span> skips. The <span class="math">\(n\)</span> skips hand out the <span class="math">\(n\)</span> new labels
+<span class="math">\(n+1, n+2, \dots, 2n\)</span>, and the last item removed holds label <span class="math">\(2n\)</span>.)</p>
+<p><br /></p>
+<p><strong>Fact 7: The item holding label <span class="math">\(n + k\)</span> held label <span class="math">\(2k - 1\)</span> one step earlier.</strong></p>
+<p>(Explanation: The <span class="math">\(k^{th}\)</span> skip hands out label <span class="math">\(n+k\)</span>, and by Fact 5
+the <span class="math">\(k^{th}\)</span> skip happens at the <span class="math">\(k^{th}\)</span> odd label, <span class="math">\(2k - 1\)</span>.)</p>
+<p><br /></p>
+<p>Writing <span class="math">\(L = n + k\)</span>, any label <span class="math">\(L &gt; n\)</span>
+came from the label</p>
+<div class="math">$$
+2(L - n) - 1 = 2L - (2n + 1)
+$$</div>
+<p>held by the same item one step earlier.
+For example, with <span class="math">\(n = 11\)</span>, the item holding label 18 held label
+<span class="math">\(36 - 23 = 13\)</span> before that, and label <span class="math">\(26 - 23 = 3\)</span> before label 13.
+Label <span class="math">\(3 \leq n\)</span> is the item's original label, so label 18 belongs to item 3,
+which agrees with the table above.</p>
+<h2 id="connecting-algorithm-s-to-algorithm-d">Connecting Algorithm S to Algorithm D</h2>
+<p>Take another look at the backward step from Fact 7:</p>
+<div class="math">$$
+L \rightarrow 2L - (2n + 1)
+$$</div>
+<p>When <span class="math">\(n &lt; L \leq 2n\)</span>, the doubled value <span class="math">\(2L\)</span> falls between
+<span class="math">\(2n + 2\)</span> and <span class="math">\(4n\)</span>, so subtracting <span class="math">\(2n + 1\)</span> once is the same
+as reducing <span class="math">\(2L\)</span> modulo <span class="math">\(2n + 1\)</span>. The backward step is the
+doubling permutation from Part 3!</p>
+<p>For values <span class="math">\(j \leq n\)</span>, doubling gives <span class="math">\(2j \leq 2n\)</span> with no reduction,
+and by Fact 5, label <span class="math">\(2j\)</span> is the label held by the <span class="math">\(j^{th}\)</span> item removed
+at the moment of its removal.</p>
+<p>Putting the two cases together, follow a doubling cycle
+starting at any value <span class="math">\(j \leq n\)</span>:</p>
+<ol>
+<li>
+<p>The first doubling jumps to label <span class="math">\(2j\)</span>, the label of the
+   <span class="math">\(j^{th}\)</span> item removed.</p>
+</li>
+<li>
+<p>Each doubling after the first doubling steps backwards through
+   the labels of that same item.</p>
+</li>
+<li>
+<p>The chain stops when it lands on a value <span class="math">\(p \leq n\)</span>, which is
+   the item's original label and its position in the circle.</p>
+</li>
+</ol>
+<p>The stretch of the cycle running from <span class="math">\(j\)</span> to <span class="math">\(p\)</span> says that
+item <span class="math">\(p\)</span> is removed <span class="math">\(j^{th}\)</span>.</p>
+<p>The first doubling cycle for <span class="math">\(n = 11\)</span> in Part 3 was:</p>
+<div class="math">$$
+\left( 1 \, 2 \, 4 \, 8 \, 16 \, 9 \, 18 \, 13 \, 3 \, 6 \, 12 \right)
+$$</div>
+<p>Read the stretch <span class="math">\(9 \rightarrow 18 \rightarrow 13 \rightarrow 3\)</span>.
+Label 18 is the <span class="math">\(9^{th}\)</span> removal, label 13 is the label the same
+item held before label 18, and <span class="math">\(3 \leq 11\)</span> is the item's position
+in the circle. Item 3 is removed <span class="math">\(9^{th}\)</span>, which matches the table
+(item 3 holds labels 3, 13, and 18).</p>
+<p>The stretch <span class="math">\(6 \rightarrow 12 \rightarrow 1\)</span> says item 1 is removed <span class="math">\(6^{th}\)</span>,
+and the short stretch <span class="math">\(1 \rightarrow 2\)</span> says item 2 is removed first.</p>
+<p>Reading the doubling cycles this way accounts for the two strange
+steps in Algorithm D:</p>
+<ul>
+<li>
+<p><strong>Erasing the numbers larger than <span class="math">\(n\)</span>:</strong> the numbers above <span class="math">\(n\)</span>
+  in a doubling cycle are the extra labels that Algorithm S hands
+  out along the way. Erasing those labels collapses each stretch
+  <span class="math">\(j \dots p\)</span> down to the pair <span class="math">\(j \, p\)</span>.</p>
+</li>
+<li>
+<p><strong>Reversing the cycles:</strong> each stretch of a doubling cycle lists
+  the removal index <span class="math">\(j\)</span> first and the circle position <span class="math">\(p\)</span> second.
+  The Josephus permutation maps circle position to removal index,
+  <span class="math">\(p \rightarrow j\)</span>, so the cycles have to be read in the opposite
+  direction.</p>
+</li>
+</ul>
+<p>Fact 6 also explains why Algorithm D works with the <span class="math">\(2n\)</span> numbers
+<span class="math">\(1 \dots 2n\)</span> and an odd modulus of <span class="math">\(2n + 1\)</span>: Algorithm S hands out
+exactly <span class="math">\(2n\)</span> labels, and the backward step subtracts <span class="math">\(2n + 1\)</span>.</p>
+<h2 id="shortcut-for-any-removal-index">Shortcut for Any Removal Index</h2>
+<p>Fact 7 gives us a way to skip the walk around the circle.
+To find the item removed <span class="math">\(k^{th}\)</span>, start from its last label,
+<span class="math">\(2k\)</span>, and apply the backward step</p>
+<div class="math">$$
+L \rightarrow 2L - (2n + 1)
+$$</div>
+<p>until <span class="math">\(L \leq n\)</span>. The final value of <span class="math">\(L\)</span> is the circle position
+of the item removed <span class="math">\(k^{th}\)</span>.</p>
+<h3 id="the-last-item-removed">The Last Item Removed</h3>
+<p>For the last item removed, <span class="math">\(k = n\)</span>, so we start at label <span class="math">\(2n\)</span>.</p>
+<p>For <span class="math">\(n = 11\)</span>, starting at label 22:</p>
+<div class="math">$$
+22 \rightarrow 21 \rightarrow 19 \rightarrow 15 \rightarrow 7
+$$</div>
+<p>Item 7 is removed last. The chain is item 7's labels in reverse
+order, and Part 3's power of two shortcut also gives
+item 7.</p>
+<p>For <span class="math">\(n = 8\)</span>, starting at label 16:</p>
+<div class="math">$$
+16 \rightarrow 15 \rightarrow 13 \rightarrow 9 \rightarrow 1
+$$</div>
+<p>Item 1 is removed last, as <strong>Fact 2</strong> from Part 3 says it must be
+when the circle size is a power of 2.</p>
+<p>Look at the gap between each label in the <span class="math">\(n = 11\)</span> chain and the
+modulus <span class="math">\(2n + 1 = 23\)</span>. Labels 22, 21, 19, 15, and 7 sit 1, 2, 4, 8,
+and 16 below 23. Each backward step doubles the gap:</p>
+<div class="math">$$
+(2n + 1) - \left( 2L - (2n + 1) \right) = 2 \left( (2n + 1) - L \right)
+$$</div>
+<p>Starting from a gap of 1, the chain stops at the first power of 2
+that reaches <span class="math">\(n + 1\)</span>, which is <span class="math">\(2^{ \left\lfloor{ \lg{n} }\right\rfloor + 1 }\)</span>.
+That makes the last item removed</p>
+<div class="math">$$
+2n + 1 - 2^{ \left\lfloor{ \lg{n} }\right\rfloor + 1 }
+= 2 \left( n - 2^{ \left\lfloor{ \lg{n} }\right\rfloor } \right) + 1
+= 2r + 1
+$$</div>
+<p>where <span class="math">\(r = n - 2^{ \left\lfloor{ \lg{n} }\right\rfloor }\)</span> is the
+number of removal operations from Part 3's shortcut.
+After <span class="math">\(r\)</span> removals, items <span class="math">\(2, 4, \dots, 2r\)</span> are gone and the cursor
+sits on item <span class="math">\(2r + 1\)</span>, so the two shortcuts agree.</p>
+<h3 id="the-sushi-boat-question">The Sushi Boat Question</h3>
+<p>Back in <a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">Part 1</a>
+we said the simulation technique falls apart if there are
+5 million plates of sushi and we want to know, instantly,
+which plate is eaten 2,999,998th. With a step size of 2,
+the shortcut answers the question in one step. Start at
+label <span class="math">\(2k = 5{,}999{,}996\)</span>, which is larger than <span class="math">\(n\)</span>, and
+apply the backward step:</p>
+<div class="math">$$
+2 \times 5{,}999{,}996 - 10{,}000{,}001 = 1{,}999{,}991
+$$</div>
+<p>Since <span class="math">\(1{,}999{,}991 \leq n\)</span>, plate 1,999,991 is eaten 2,999,998th.</p>
+<p>Each backward step doubles the gap below <span class="math">\(2n + 1\)</span>, so for any <span class="math">\(k\)</span>
+the chain takes at most <span class="math">\(\lceil \lg (n+1) \rceil\)</span> steps, which comes
+to 23 steps for 5 million plates.</p>
+<h2 id="algorithm-s-summary">Algorithm S Summary</h2>
+<p>Algorithm S solves the double step case by labeling
+skipped items:</p>
+<ol>
+<li>
+<p>Label the items <span class="math">\(1 \dots n\)</span> by circle position.</p>
+</li>
+<li>
+<p>Walk around the circle. Skip odd labels, handing out new
+   labels <span class="math">\(n+1, n+2, \dots\)</span> to the skipped items, and remove
+   even labels. Label <span class="math">\(2k\)</span> is the <span class="math">\(k^{th}\)</span> item removed.</p>
+</li>
+<li>
+<p>To find the item removed <span class="math">\(k^{th}\)</span> without the walk, start at
+   <span class="math">\(2k\)</span> and apply <span class="math">\(L \rightarrow 2L - (2n + 1)\)</span> until <span class="math">\(L \leq n\)</span>.</p>
+</li>
+</ol>
+<p>So if you find yourself at a sushi boat restaurant with
+5 million plates and a step size of 2, wondering which plate
+you will eat 2,999,998th, one line of arithmetic gives you
+the answer, plate 1,999,991, before the first boat floats by.</p>
+<h2 id="next-steps-the-general-case">Next Steps: The General Case</h2>
+<p>Algorithm S extends to any step size <span class="math">\(m\)</span>. Fact 4 never used the
+step size, so the labels are still visited in increasing order.
+With a step size of <span class="math">\(m\)</span>, label <span class="math">\(mk\)</span> is the <span class="math">\(k^{th}\)</span> item removed,
+every label that is not a multiple of <span class="math">\(m\)</span> is a skip that hands out
+a new label, and the labels run from 1 to <span class="math">\(mn\)</span>.</p>
+<p>The backward step changes. The <span class="math">\(s^{th}\)</span> skip happens at the
+<span class="math">\(s^{th}\)</span> label that is not a multiple of <span class="math">\(m\)</span>, so for a label
+<span class="math">\(L &gt; n\)</span>, with <span class="math">\(s = L - n\)</span>, the same item's previous label is</p>
+<div class="math">$$
+s + \left\lfloor{ \frac{s - 1}{m - 1} }\right\rfloor
+$$</div>
+<p>When <span class="math">\(m = 2\)</span> this reduces to <span class="math">\(2s - 1\)</span>, the backward step from Fact 7.
+For larger <span class="math">\(m\)</span> the backward step is no longer a doubling, so there is
+no doubling permutation to factor.</p>
+<p>In <strong><a href="https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html">Part 5</a></strong> we will work through the general case and walk
+through some examples where we apply the solution procedure.</p>
+<script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
+    var align = "center",
+        indent = "0em",
+        linebreak = "false";
+
+    if (false) {
+        align = (screen.width < 768) ? "left" : align;
+        indent = (screen.width < 768) ? "0em" : indent;
+        linebreak = (screen.width < 768) ? 'true' : linebreak;
+    }
+
+    var mathjaxscript = document.createElement('script');
+    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
+    mathjaxscript.type = 'text/javascript';
+    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
+
+    var configscript = document.createElement('script');
+    configscript.type = 'text/x-mathjax-config';
+    configscript[(window.opera ? "innerHTML" : "text")] =
+        "MathJax.Hub.Config({" +
+        "    config: ['MMLorHTML.js']," +
+        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
+        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
+        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
+        "    displayAlign: '"+ align +"'," +
+        "    displayIndent: '"+ indent +"'," +
+        "    showMathMenu: true," +
+        "    messageStyle: 'normal'," +
+        "    tex2jax: { " +
+        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
+        "        displayMath: [ ['$$','$$'] ]," +
+        "        processEscapes: true," +
+        "        preview: 'TeX'," +
+        "    }, " +
+        "    'HTML-CSS': { " +
+        "        availableFonts: ['STIX', 'TeX']," +
+        "        preferredFont: 'STIX'," +
+        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
+        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
+        "    }, " +
+        "}); " +
+        "if ('default' !== 'default') {" +
+            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
+                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
+                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
+                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
+                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
+                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
+            "});" +
+            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
+                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
+                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
+                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
+                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
+                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
+            "});" +
+        "}";
+
+    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
+    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
+}
+</script></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/graphs.html">graphs</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/puzzles.html">puzzles</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/algorithms.html">algorithms</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/josephus.html">josephus</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/latex.html">latex</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/combinatorics.html">combinatorics</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+  	            	</article>
+  	            	<article>
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
                 The Josephus Problem: Part 3: Solving the Double Step Case
             </b></h1>
         
@@ -132,6 +1090,8 @@
 <li><a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">The Josephus Problem: Part 1: The Problem</a></li>
 <li><a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">The Josephus Problem: Part 2: Two Examples</a></li>
 <li><a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">The Josephus Problem: Part 3: Solving the Double Step Case</a></li>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S</a></li>
+<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html">The Josephus Problem: Part 5: Solving the General Case</a></li>
 </ul>
 <div class="toc"><span class="toctitle">Table of Contents</span><ul>
 <li><a href="#solving-the-double-step-case">Solving the Double Step Case</a></li>
@@ -152,6 +1112,7 @@
 </ul>
 </li>
 <li><a href="#algorithm-d-summary">Algorithm D Summary</a></li>
+<li><a href="#next-steps-algorithm-s">Next Steps: Algorithm S</a></li>
 </ul>
 </div>
 <h2 id="solving-the-double-step-case">Solving the Double Step Case</h2>
@@ -162,7 +1123,8 @@ can be solved two ways:</p>
 <li>Algorithm S: Label Skipped Nodes Algorithm</li>
 </ul>
 <p>In this blog post we cover Algorithm D, which makes 
-use of a doubling permutation. </p>
+use of a doubling permutation. We cover Algorithm S in
+<a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">Part 4</a>.</p>
 <p>In the first section (<a href="#algorithm-d-using-doubling-permutation">Algorithm D: Using Doubling Permutation</a>)
 we start by showing the recipe as applied 
 to the case of <span class="math">\(n = 11, m = 2\)</span>. </p>
@@ -430,7 +1392,7 @@ and what we want is coverage of odds <em>and</em> evens in
 the range <span class="math">\(1 \dots n\)</span>. This is also why we reduce
 <span class="math">\(\mod (2n + 1)\)</span>, which is guaranteed to be odd - 
 if we reduced <span class="math">\(\mod 2n\)</span> we would run into the same
-problem of wrapping back garound to the even integers.</p>
+problem of wrapping back around to the even integers.</p>
 <p>If we step through the doubling permutation to factor it
 into its cycles, we start at 1 and connect it to 2. 
 This states that item 2 is removed 1st, so we write
@@ -456,7 +1418,7 @@ the integers begin to loop back around through the
 odd numbers (also thanks to the choice of the odd
 modulus <span class="math">\(2n+1\)</span>):</p>
 <div class="math">$$
-\left( 1 \, 2 \, 4 \, 8 \ 16 \, 15 \, 13 \, 9 \right)
+\left( 1 \, 2 \, 4 \, 8 \, 16 \, 15 \, 13 \, 9 \right)
 $$</div>
 <p>Consider the <span class="math">\(16 \rightarrow 15\)</span> connection. Stepping through
 the (doubled) circle the first time through, we end
@@ -474,7 +1436,7 @@ Doubling 3, we see the <code>3 -&gt; 6</code> connection we mentioned
 earlier, which we expected to see since it indicates the
 known fact that item 6 will be removed 3rd. </p>
 <div class="math">$$
-\left( 3 \, 6 \, 12 \, 17 \, 14 \, 11 \, 5 \, 10 \right)
+\left( 3 \, 6 \, 12 \, 7 \, 14 \, 11 \, 5 \, 10 \right)
 $$</div>
 <p>Finally, reversing and trimming the values larger than 8:</p>
 <div class="math">$$
@@ -592,6 +1554,13 @@ $$</div>
 <p>and at the conclusion of those <span class="math">\(r\)</span> operations, we mark the
 starting item for the next round. That item will be the 
 last item to be removed.</p>
+<p>Here <span class="math">\(\lg{n}\)</span> is the base 2 logarithm, <span class="math">\(\log_2{n}\)</span>, the
+power you raise 2 to in order to get <span class="math">\(n\)</span>. The floor brackets
+round down to the nearest integer, so
+<span class="math">\(2^{ \left\lfloor{ \lg{n} }\right\rfloor }\)</span> is the largest
+power of 2 that is less than or equal to <span class="math">\(n\)</span>. For <span class="math">\(n = 11\)</span>,
+<span class="math">\(\lg{11} \approx 3.46\)</span> rounds down to 3, and
+<span class="math">\(r = 11 - 2^3 = 3\)</span>.</p>
 <h2 id="algorithm-d-summary">Algorithm D Summary</h2>
 <p>To summarize what we covered in this blog post:</p>
 <p>This post covers a method for solving the Josephus
@@ -628,508 +1597,12 @@ the key to surviving is to remember your powers
 of 2, to carry out <span class="math">\(r = n - 2^{ \left\lfloor{ \lg{n} }\right\rfloor }\)</span>
 removal operations, and to
 grab the next open spot in the circle.</p>
-<script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
-    var align = "center",
-        indent = "0em",
-        linebreak = "false";
-
-    if (false) {
-        align = (screen.width < 768) ? "left" : align;
-        indent = (screen.width < 768) ? "0em" : indent;
-        linebreak = (screen.width < 768) ? 'true' : linebreak;
-    }
-
-    var mathjaxscript = document.createElement('script');
-    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
-    mathjaxscript.type = 'text/javascript';
-    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
-
-    var configscript = document.createElement('script');
-    configscript.type = 'text/x-mathjax-config';
-    configscript[(window.opera ? "innerHTML" : "text")] =
-        "MathJax.Hub.Config({" +
-        "    config: ['MMLorHTML.js']," +
-        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
-        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
-        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
-        "    displayAlign: '"+ align +"'," +
-        "    displayIndent: '"+ indent +"'," +
-        "    showMathMenu: true," +
-        "    messageStyle: 'normal'," +
-        "    tex2jax: { " +
-        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
-        "        displayMath: [ ['$$','$$'] ]," +
-        "        processEscapes: true," +
-        "        preview: 'TeX'," +
-        "    }, " +
-        "    'HTML-CSS': { " +
-        "        availableFonts: ['STIX', 'TeX']," +
-        "        preferredFont: 'STIX'," +
-        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
-        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
-        "    }, " +
-        "}); " +
-        "if ('default' !== 'default') {" +
-            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-        "}";
-
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
-}
-</script></div>
-
-    </div>
-</div>
-
-<div class="v20"></div>
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="tags">
-            <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/graphs.html">graphs</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/puzzles.html">puzzles</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/algorithms.html">algorithms</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/josephus.html">josephus</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/latex.html">latex</a>
-                    &nbsp;&nbsp;
-        </div>
-
-    </div>
-</div>
-
-
-<div class="v200"></div>
-  	            	</article>
-  	            	<article>
-<header>
-<div class="row">
-
-
-    <div class="col-md-12">
-        <div class="headtext" style="text-align: center;">
-            <h1><b>
-                The Josephus Problem: Part 2: Two Examples
-            </b></h1>
-        
-            <p class="lead">
-                Posted 
-                <time datetime="2019-03-20T14:00:00-07:00" pubdate>Wednesday 03/20/2019</time>
-                in 
-                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
-                </p>
-            <p>
-            <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">permalink</a>
-            </span>
-            </p>
-        </div>
-
-    </div>
-
-</div>
-</header>
-
-
-<div class="v50"></div>
-
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="entry-content"><p>This is Part 2 of an N-part series.</p>
-<ul>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">The Josephus Problem: Part 1: The Problem</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">The Josephus Problem: Part 2: Two Examples</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">The Josephus Problem: Part 3: Solving the Double Step Case</a></li>
-</ul>
-<div class="toc"><span class="toctitle">Table of Contents</span><ul>
-<li><a href="#two-examples">Two Examples</a></li>
-<li><a href="#n-8-m-4">n = 8, m = 4</a><ul>
-<li><a href="#step-by-step-removal-for-n-8">Step by Step Removal for n = 8</a></li>
-<li><a href="#writing-the-solution-permutation-two-row-notation">Writing the Solution Permutation: Two Row Notation</a></li>
-<li><a href="#writing-the-solution-permutation-cycle-notation">Writing the Solution Permutation: Cycle Notation</a></li>
-<li><a href="#visual-representation-of-solution-permutation">Visual Representation of Solution Permutation</a></li>
-</ul>
-</li>
-<li><a href="#n-11-m-2">n = 11, m = 2</a><ul>
-<li><a href="#step-by-step-removal-for-n-11">Step by Step Removal for n = 11</a></li>
-<li><a href="#two-row-notation">Two Row Notation</a></li>
-<li><a href="#cycle-notation">Cycle Notation</a></li>
-<li><a href="#circle-permutation-diagram">Circle Permutation Diagram</a></li>
-</ul>
-</li>
-<li><a href="#next-steps-solve">Next Steps: Solve!</a></li>
-</ul>
-</div>
-<h2 id="two-examples">Two Examples</h2>
-<p>In this blog post we'll walk through two examples
-of a Josephus problem:</p>
-<div class="math">$$
-n = 8, m = 4
-$$</div>
-<p>and</p>
-<div class="math">$$
-n = 11, m = 2
-$$</div>
-<p>We will simulate the Josephus process and
-show how the solution is expressed using both 
-permutation notation and cycle notation.</p>
-<h2 id="n-8-m-4">n = 8, m = 4</h2>
-<p>We begin with the example that Knuth gives in his
-problem statement, <span class="math">\(n = 8, m = 4\)</span>, along with its
-solution, <span class="math">\(54613872\)</span>.</p>
-<p>Here is the Josephus circle for this case, and the
-corresponding removal index on the right (the red dot
-indicates the starting point for the process):</p>
-<table>
-<tr>
-<td>
-<b>Circle index:</b><br />
-<img alt="indexed by circle location order" 
-src="images/josephus_8_4_circleix.png" width="350px" />
-</td>
-<td>
-<b>Removal index:</b><br />
-<img alt="indexed by removal order" 
-src="images/josephus_8_4_removalix.png" width="350px" />
-</td>
-</tr>
-</table>
-
-<h3 id="step-by-step-removal-for-n-8">Step by Step Removal for n = 8</h3>
-<p>Starting at the red dot, we proceed <span class="math">\(m-1\)</span> points forward
-through the circle (<span class="math">\(m\)</span> if we include the starting
-point), skipping items that have already been removed,
-and remove an item from the circle.</p>
-<p>We indicate the starting point with a red dot in Step 0,
-then indicate the removal index with a red dot and the
-corresponding removal index.</p>
-<table>
-
-<tr>
-<td><b>Step 0: Starting Point
-</b></td>
-</tr><tr>
-<td>
-<img alt="indexed by removal order" 
-src="images/josephus_8_4_step0R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 1:
-</b></td>
-</tr><tr>
-<td>
-<img alt="indexed by removal order" 
-src="images/josephus_8_4_step1R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 2:
-</b></td>
-</tr><tr>
-<td>
-<img alt="indexed by removal order" 
-src="images/josephus_8_4_step2R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 3:
-</b></td>
-</tr><tr>
-<td>
-<img alt="indexed by removal order" 
-src="images/josephus_8_4_step3R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 4:
-</b></td>
-</tr><tr>
-<td>
-<img alt="indexed by removal order" 
-src="images/josephus_8_4_step4R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 5:
-</b></td>
-</tr><tr>
-<td>
-<img alt="indexed by removal order" 
-src="images/josephus_8_4_step5R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 6:
-</b></td>
-</tr><tr>
-<td>
-<img alt="indexed by removal order" 
-src="images/josephus_8_4_step6R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 7:
-</b></td>
-</tr><tr>
-<td>
-<img alt="indexed by removal order" 
-src="images/josephus_8_4_step7R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 8:
-</b></td>
-</tr><tr>
-<td>
-<img alt="indexed by removal order" 
-src="images/josephus_8_4_step8R.png" width="350px" />
-</td>
-</tr>
-
-</table>
-
-<h3 id="writing-the-solution-permutation-two-row-notation">Writing the Solution Permutation: Two Row Notation</h3>
-<p>As mentioned in Part 1, we can think about the final removal order
-of sushi plates (or mice, or soldiers) as a special permutation, 
-the Josephus permutation. If we want to write the Josephus permutation
-using the standard two-row notation for permutations, we would write
-the circle order (the index of items around the circle) on the top row,
-and the removal order (the index of items as they are removed) on the 
-bottom row. This gives:</p>
-<div class="math">$$
-\bigl(\begin{smallmatrix}
-    1 &amp; 2 &amp; 3 &amp; 4 &amp; 5 &amp; 6 &amp; 7 &amp; 8 \\
-    5 &amp; 4 &amp; 6 &amp; 1 &amp; 3 &amp; 8 &amp; 7 &amp; 2
-\end{smallmatrix}\bigr)
-$$</div>
-<p>While this notation is more intuitive (makes it easier to answer
-a variety of questions), it is also inconvenient notation, since
-there are many equivalent ways of writing a single permutation.</p>
-<h3 id="writing-the-solution-permutation-cycle-notation">Writing the Solution Permutation: Cycle Notation</h3>
-<p>In Part 1 we also introduced cycles and cycle notation. Writing a
-permutation as a cycle is a unique representation of that permutation.
-By tracing which elements are permuted with other elements, we can
-turn the two-row representation into a cycle representation.</p>
-<p>Here is the Josephus permutation for <span class="math">\(n = 8, m = 4\)</span> 
-in cycle notation:</p>
-<div class="math">$$
-\left( 1 \, 5 \, 3 \, 6 \, 8 \, 2 \, 4 \right) \left( 7 \right)
-$$</div>
-<h3 id="visual-representation-of-solution-permutation">Visual Representation of Solution Permutation</h3>
-<p>To represent the Josephus permutation graphically, we draw lines 
-connecting the edges that permute and form cycles:</p>
-<p><img alt="circle with undirected permutation paths" 
-src="images/josephus_8_4_circ.png" width="350px" /></p>
-<p>This is a visual representation of the Josephus permutation
-for <span class="math">\(n = 8, m = 4\)</span>.</p>
-<p><a name="n--11-m--2"></a></p>
-<h2 id="n-11-m-2">n = 11, m = 2</h2>
-<p>Next is an example with a step size of two, which
-is a special case of the Josephus problem with a 
-slightly easier solution procedure.</p>
-<p>Here is the final Josephus permutation on a circle,
-which is what our procedure below will yield:</p>
-<table>
-<tr>
-<td>
-<b>Circle index:</b><br />
-<img alt="indexed by circle location order" 
-src="images/josephus_11_2_circleix.png" width="350px" />
-</td>
-<td>
-<b>Removal index:</b><br />
-<img alt="indexed by removal order" 
-src="images/josephus_11_2_removalix.png" width="350px" />
-</td>
-</tr>
-</table>
-
-<h3 id="step-by-step-removal-for-n-11">Step by Step Removal for n = 11</h3>
-<p>As before, we proceed from the red dot, moving
-forward <span class="math">\(m-1\)</span> items and removing the <span class="math">\(m^{th}\)</span>
-item.</p>
-<p>We indicate the starting point with a red dot in Step 0,
-then indicate the removal index with a red dot and the
-corresponding removal index.</p>
-<table>
-
-<tr>
-<td><b>Step 0: Starting Point
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 0"
-src="images/josephus_11_2_step0R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 1:
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 1"
-src="images/josephus_11_2_step1R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 2:
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 2"
-src="images/josephus_11_2_step2R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 3:
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 3"
-src="images/josephus_11_2_step3R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 4:
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 4"
-src="images/josephus_11_2_step4R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 5:
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 5"
-src="images/josephus_11_2_step5R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 6:
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 6"
-src="images/josephus_11_2_step6R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 7:
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 7"
-src="images/josephus_11_2_step7R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 8:
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 8"
-src="images/josephus_11_2_step8R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 9:
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 9"
-src="images/josephus_11_2_step9R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 10:
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 10"
-src="images/josephus_11_2_step10R.png" width="350px" />
-</td>
-</tr>
-
-<tr>
-<td><b>Step 11:
-</b></td>
-</tr><tr>
-<td>
-<img alt="josephus n = 11 m = 2 step 11"
-src="images/josephus_11_2_step11R.png" width="350px" />
-</td>
-</tr>
-
-</table>
-
-<h3 id="two-row-notation">Two Row Notation</h3>
-<p>Here is the two-row representation:</p>
-<div class="math">$$
-\bigl(\begin{smallmatrix}
-     1 &amp;  2 &amp;  3 &amp;  4 &amp;  5 &amp;  6 &amp;  7 &amp;  8 &amp;  9 &amp; 10 &amp; 11 \\
-     6 &amp;  1 &amp;  9 &amp;  2 &amp;  7 &amp;  3 &amp; 11 &amp;  4 &amp;  8 &amp;  5 &amp; 10
-\end{smallmatrix}\bigr)
-$$</div>
-<h3 id="cycle-notation">Cycle Notation</h3>
-<p>When factored into a cycle, this gives:</p>
-<div class="math">$$
-\left( 1 \, 6 \, 3 \, 9 \, 8 \, 4 \, 2 \right)
-\left( 5 \, 7 \, 11 \, 10 \right)
-$$</div>
-<h3 id="circle-permutation-diagram">Circle Permutation Diagram</h3>
-<p>To represent the Josephus permutation graphically, we draw lines 
-connecting the edges that permute and form cycles:</p>
-<p><img alt="circle with undirected permutation paths" 
-src="images/josephus_11_2_circ.png" width="350px" /></p>
-<p>This is a visual representation of the Josephus permutation
-for <span class="math">\(n = 11, m = 2\)</span>.</p>
-<h2 id="next-steps-solve">Next Steps: Solve!</h2>
-<p>Our next steps are simple: solve it! </p>
-<p>In <strong><a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">Part 3</a></strong> we will show the solution of the
-special case of <span class="math">\(m = 2\)</span> (the double-step case).</p>
-<p>In <strong><a href="#">Part 4</a></strong> we will show several ways to solve
+<h2 id="next-steps-algorithm-s">Next Steps: Algorithm S</h2>
+<p>In <strong><a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">Part 4</a></strong> we will solve the double-step
+case a second way, with Algorithm S, which labels the
+items that get skipped and explains why Algorithm D's
+reverse-and-trim recipe works.</p>
+<p>In <strong><a href="https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html">Part 5</a></strong> we will show several ways to solve
 the general case, and walk through some examples
 where we apply the solution procedure.</p>
 <script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
@@ -1215,622 +1688,7 @@ where we apply the solution procedure.</p>
                     &nbsp;&nbsp;
                     <a href="https://charlesreid1.github.io/tag/latex.html">latex</a>
                     &nbsp;&nbsp;
-        </div>
-
-    </div>
-</div>
-
-
-<div class="v200"></div>
-  	            	</article>
-  	            	<article>
-<header>
-<div class="row">
-
-
-    <div class="col-md-12">
-        <div class="headtext" style="text-align: center;">
-            <h1><b>
-                The Josephus Problem: Part 1: The Problem
-            </b></h1>
-        
-            <p class="lead">
-                Posted 
-                <time datetime="2019-03-16T14:00:00-07:00" pubdate>Saturday 03/16/2019</time>
-                in 
-                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
-                </p>
-            <p>
-            <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">permalink</a>
-            </span>
-            </p>
-        </div>
-
-    </div>
-
-</div>
-</header>
-
-
-<div class="v50"></div>
-
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="entry-content"><p>This is Part 1 of an N-part series.</p>
-<ul>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">The Josephus Problem: Part 1: The Problem</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">The Josephus Problem: Part 2: Two Examples</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">The Josephus Problem: Part 3: Solving the Double Step Case</a></li>
-</ul>
-<p><br />
-<br /></p>
-<div class="toc"><span class="toctitle">Table of Contents</span><ul>
-<li><a href="#the-josephus-problem-and-variations">The Josephus Problem and Variations</a><ul>
-<li><a href="#the-sushi-boat-variation">The Sushi Boat Variation</a></li>
-<li><a href="#more-backstory">More Backstory</a></li>
-</ul>
-</li>
-<li><a href="#the-tools">The Tools</a><ul>
-<li><a href="#permutations">Permutations</a></li>
-<li><a href="#cycles">Cycles</a></li>
-<li><a href="#circular-linked-lists">Circular Linked Lists</a></li>
-</ul>
-</li>
-<li><a href="#tex-for-diagrams">TeX for Diagrams</a><ul>
-<li><a href="#empty-josephus-circle-diagram">Empty Josephus Circle Diagram</a></li>
-<li><a href="#josephus-circle-diagram-with-permutation-paths">Josephus Circle Diagram With Permutation Paths</a></li>
-</ul>
-</li>
-<li><a href="#next-steps-examples-and-solutions">Next Steps: Examples and Solutions</a></li>
-</ul>
-</div>
-<h2 id="the-josephus-problem-and-variations">The Josephus Problem and Variations</h2>
-<p>The following problem, Cat and Mice, is Puzzle 88 
-in Boris Kordemsky's The Moscow Puzzles.</p>
-<blockquote>
-<p>Purrer has decided to take a nap. He dreams
-he is encircled by <span class="math">\(n\)</span> mice: <span class="math">\(n-1\)</span> gray and 1 white.
-He hears is owner saying, "Purrer, you are to
-eat each <span class="math">\(m\)</span>-th mouse, keeping the same 
-direction. The last mouse you eat must be
-the white one.</p>
-<p>Which mouse should he start with?</p>
-</blockquote>
-<p>This problem presents a scenario that is nearly identical to
-a classic problem that has a more grisly backstory: the 
-Josephus problem.</p>
-<p>Donald Knuth presents a more unsettling version of this problem,
-so I'll just let his (rather gleeful) description of the original
-problem suffice (except - what's this "we" stuff?)</p>
-<p>From Section 1.3.2 of <u>The Art of Computer Programming</u> (Vol. 1),
-Exercise 22 presents the Josephus Problem:</p>
-<blockquote>
-<p><strong>22. (The Josephus Problem.)</strong> There are <span class="math">\(n\)</span> men arranged in a circle. Beginning
-with a particular position, we count around the circle and brutally execute
-every <span class="math">\(m^{th}\)</span> man (the circle closing as men are decapitated). For example,
-the execution order when <span class="math">\(n = 8, m = 4\)</span> is <span class="math">\(54613872\)</span>: the first man is fifth
-to go, the second man is fourth, etc. Write a program which prints outs the
-order of execution when <span class="math">\(n = 24, m = 11\)</span>.  Try to design a clever algorithm
-that works at high speed when <span class="math">\(n\)</span> and <span class="math">\(m\)</span> are large.</p>
-</blockquote>
-<h3 id="the-sushi-boat-variation">The Sushi Boat Variation</h3>
-<p>You are at the sushi boat restaurant, where plates of
-sushi in tiny boats float by in front of you.</p>
-<p>There are <span class="math">\(n\)</span> plates of sushi, each on a sushi boat.  Each plate of sushi is
-labeled <span class="math">\(1 \dots n\)</span> and arranged in order on the boats.</p>
-<p>Beginning at plate 1, you count <span class="math">\(m\)</span> plates of sushi,
-stopping at the <span class="math">\(m^{th}\)</span> boat and taking the plate of
-sushi off the boat to eat it.</p>
-<p>In what order will the sushi plates be stacked when you are done?</p>
-<p>Which plate of sushi will be eaten last?</p>
-<h3 id="more-backstory">More Backstory</h3>
-<p>More background on the Josephus problem and its various solutions is given in a
-letter to the editor from the Fibonacci Quarterly, Issue 1 of 1976 (<a href="https://fq.math.ca/Scanned/14-1/letter2-a.pdf">Part
-1</a> and <a href="https://fq.math.ca/Scanned/14-1/letter2-b.pdf">Part
-2</a>) written in response to an
-article that gave a solution to the problem of "Idiot's Roulette" (identical to
-the Josephus problem as presented above) without referencing the Josephus
-problem.  Here is <a href="https://fq.math.ca/Scanned/13-2/booth.pdf">the original article</a>.</p>
-<h2 id="the-tools">The Tools</h2>
-<p>To solve the Josephus problem, we need to use several 
-conceptual and computational tools. Below we cover
-some notation we will use and give links to pages on the
-<a href="https://charlesreid1.com/wiki/">charlesreid1.com wiki</a>
-that are useful.</p>
-<h3 id="permutations">Permutations</h3>
-<p>We can think of the outcome of the Josephus problem as a
-"Josephus permutation" - a permutation that reorders the
-sushi plates in the circle (numbered by their positoin in the 
-circle) into the order in which they are removed from the
-circle.</p>
-<p>For example, in Knuth's problem statement, he gives
-an example of <span class="math">\(n = 8, m = 4\)</span> (eating every 4th plate
-of sushi, in a train of 8 sushi boats), which results
-in the plates being removed in the following order:</p>
-<div class="math">$$
-5, 4, 6, 1, 3, 8, 7, 2
-$$</div>
-<p>To write this permutation using mathematical notation,
-we write two rows. The top row is the ordering 
-of plates in the circle, the "natural" ordering, 
-and the second row is the order of removal of plates,
-which is the Josephus permutation:</p>
-<div class="math">$$
-\bigl(\begin{smallmatrix}
-    1 &amp; 2 &amp; 3 &amp; 4 &amp; 5 &amp; 6 &amp; 7 &amp; 8 \\
-    5 &amp; 4 &amp; 6 &amp; 1 &amp; 3 &amp; 8 &amp; 7 &amp; 2
-\end{smallmatrix}\bigr)
-$$</div>
-<p>As Knuth would point out, this Josephus permutation
-can be written in 40,319 other equivalent ways (that's
-8! total, minus the 1 way shown above) by reordering the
-columns (as long as we reorder the columns in the top and
-bottom rows in the same way).</p>
-<p>We can read this permutation from left to right as follows:</p>
-<ul>
-<li>The first sushi plate (labeled 1) will be eaten fifth;</li>
-<li>The second sushi plate (labeled 2) will be eaten fourth;</li>
-<li>etc.</li>
-</ul>
-<p>Ordering the permutation as above (circle index on top,
-removal index on bottom) makes it easy to answer the 
-second question, "Which sushi plate will be eaten last?"</p>
-<p>We find 8 in the bottom row (the removal index), and read
-the corresponding number in the top row (the plate 
-number/circle position), plate 6.</p>
-<p>If we wish to answer the first question, "in what order will
-the plates be removed," we have a bit more work to do.
-We mentioned that the above permutation is 1 of a total of 
-40,320 equivalent ways of writing the same permutation. 
-Another way of writing it would be to maintain the pairing
-between top and bottom but sort the bottom elements:</p>
-<div class="math">$$
-\bigl(\begin{smallmatrix}
-    4 &amp; 8 &amp; 5 &amp; 2 &amp; 1 &amp; 3 &amp; 7 &amp; 6 \\
-    1 &amp; 2 &amp; 3 &amp; 4 &amp; 5 &amp; 6 &amp; 7 &amp; 8
-\end{smallmatrix}\bigr)
-$$</div>
-<p>Now we can find the order of the plates by reading
-the top row right-to-left. The last plate removed
-is plate 6, so that will be on top of the stack of
-plates (stacks are first in, last out).</p>
-<p>We cover permutations and permutation notation 
-in the context of Rubiks Cubes on the 
-<a href="https://charlesreid1.com/wiki/Rubiks_Cube/Permutations">Rubiks Cube/Permutations</a>
-page of the charlesreid1.com wiki.</p>
-<h3 id="cycles">Cycles</h3>
-<p>While the above permutation notation is useful,
-the variety of ways of expressing the same
-permutation is inconvenient. This is where
-cycles become useful - cycles are a way of
-implicitly representing both rows of the 
-permutation. </p>
-<p>To do this, we "thread" our way through the
-permutation to create the cycle of which items
-move to which positions.</p>
-<p>Starting with the left-most column of the
-permutation,</p>
-<div class="math">$$
-\bigl(\begin{smallmatrix}
-    1 &amp; 2 &amp; 3 &amp; 4 &amp; 5 &amp; 6 &amp; 7 &amp; 8 \\
-    5 &amp; 4 &amp; 6 &amp; 1 &amp; 3 &amp; 8 &amp; 7 &amp; 2
-\end{smallmatrix}\bigr)
-$$</div>
-<p>we know that <span class="math">\(1 \rightarrow 5\)</span>. Now we find
-the column that has 5 in the top: the fifth
-column. We write <span class="math">\(5 \rightarrow 3\)</span>. Now we
-find the column with 3 in the top: the third
-column. We write <span class="math">\(3 \rightarrow 6\)</span>. Next, we
-write <span class="math">\(6 \rightarrow 8\)</span>, then <span class="math">\(8 \rightarrow 2\)</span>,
-then <span class="math">\(2 \rightarrow 4\)</span>. Once we see that the 
-last step of the cycle is <span class="math">\(4 \rightarrow 1\)</span>,
-which brings us back to the beginning, we
-write that closed cycle in parentheses.
-If we have elements left, we repeat the
-procedure starting with any of the remaining
-elements. Sometimes there is a single cycle,
-and sometimes there are multiple cycles.
-In this case we have two cycles:</p>
-<div class="math">$$
-\left( 1 \, 5 \, 3 \, 6 \, 8 \, 2 \, 4 \right) \left( 7 \right)
-$$</div>
-<p>This indicates that 7 does not change
-position, i.e., the 7th plate of sushi
-is eaten 7th.</p>
-<p>This notation is very convenient for
-finding solutions, and it turns out that
-Knuth gives a general solution procedure
-for the Josephus problem that involves a
-rather complicated application of the cycle
-notation, so a solid understanding of
-cycle notation is important.</p>
-<p>We cover cycle notation in the context of Rubiks Cubes
-on the <a href="https://charlesreid1.com/wiki/Rubiks_Cube/Permutations">Rubiks Cube/Permutations</a>
-page of the charlesreid1.com wiki (in particular,
-the sections on <a href="https://charlesreid1.com/wiki/Rubiks_Cube/Permutations#Permutation_Algebra">Permutation Algebra</a>
-that cover intercalation products).</p>
-<h3 id="circular-linked-lists">Circular Linked Lists</h3>
-<p>Among the many ways of solving the Josephus problem,
-the easiest method is to just carry out the procedure 
-by hand to find the final Josephus permutation, then 
-use it to answer the original question. This technique
-is referred to as the <em>simulation</em> technique.</p>
-<p>This technique would become infeasible if we were to 
-ask more difficult versions of the Josephus problem,
-such as posing a scenario where there are 5 million
-plates of sushi, and we wish to know which position
-(which plate of sushi) will be eaten 2,999,998th,
-and we also wish to have the answer instantaneously.</p>
-<p>If we're dealing with smaller values of n and m,
-though, we can simulate a solution to the Josephus 
-problem using a circular linked list.</p>
-<p><strong>Linked Lists</strong></p>
-<p>Briefly, a linked list is a type of list whose
-elements consist of <em>nodes</em>, small bundles containing
-a piece of data (the list item's value) and 
-pointers to other nodes (the next and/or previous
-elements in the list).</p>
-<p>See <a href="https://charlesreid1.com/wiki/Linked_Lists">Linked Lists</a>
-for notes on linked lists and some answers to
-textbook exercises.</p>
-<p>See <a href="https://charlesreid1.com/wiki/Lists_Study_Guide">Lists Study Guide</a>
-for a summary of important information about
-and properties of lists.</p>
-<p><strong>Circular Linked Lists:</strong></p>
-<p>A circular linked list is just what it sounds like:
-each of the elements points to the next element,
-and the last element in the list points to the
-first element in the list. We can use the list
-by maintaining a pointer to a particular item
-(the first item in the list).</p>
-<p>We can insert items into the list by creating a new
-node, and inserting it between two nodes (e.g., the
-front and back of the list) by updating the pointers of
-the front and back nodes to point to the new list item.</p>
-<p>Usefully, we can also remove items from the list
-with some pointer manipulation. To remove a node,
-we modify the next/previous pointers of the nodes 
-before/after the doomed node so that they point
-to each other instead of to the doomed node.</p>
-<p>This allows us to explicitly model the sushi boat
-(a.k.a. the "kill ring") in the Josephus problem.</p>
-<p>Circular linked lists are covered on the 
-charlesreid1.com wiki on the <a href="https://charlesreid1.com/wiki/Linked_Lists/Java/Circular">Linked Lists/Java/Circular</a>
-page, and are implemented in Java in the 
-<a href="https://git.charlesreid1.com/cs/java">cs/java</a>
-repo: <a href="https://git.charlesreid1.com/cs/java/src/branch/master/lists/linked-lists">https://git.charlesreid1.com/cs/java/src/branch/master/lists/linked-lists</a></p>
-<p>A Python implementation used to solve the Josephus
-problem is available in the cs/josephus repo:
-repo: <a href="https://git.charlesreid1.com/cs/josephus">https://git.charlesreid1.com/cs/josephus</a></p>
-<h2 id="tex-for-diagrams">TeX for Diagrams</h2>
-<p>In addition to writing The Art of Computer Programming,
-which has remained a gold standard algorithm textbook
-for over 40 years, Knuth also invented the TeX 
-typesetting system, which is also the gold standard
-for typesetting mathematical equations.</p>
-<p>We use the <a href="https://sourceforge.net/projects/pgf/">PGF/TikZ</a>
-package to draw polygons that are useful in
-illustrating the circles of the Josephus problem
-and in visualizing various permutations.</p>
-<p>A few examples and links to Github Gists with TeX 
-code follow.</p>
-<h3 id="empty-josephus-circle-diagram">Empty Josephus Circle Diagram</h3>
-<p><a href="https://gist.github.com/charlesreid1/a5f1cf398fb9c56e7ed5c2f55d01e10f">Link to gist with TeX code</a></p>
-<p><img alt="empty josephus circle diagram" 
-src="images/poly_circ_empty.png" width="350px" /></p>
-<p>Here is the TeX code to generate this diagram:</p>
-<div class="highlight"><pre><span></span><code><span class="k">\documentclass</span><span class="na">[border=2mm]</span><span class="nb">{</span>standalone<span class="nb">}</span>
-<span class="k">\usepackage</span><span class="nb">{</span>tikz<span class="nb">}</span>
-<span class="k">\usepackage</span><span class="nb">{</span>xintexpr<span class="nb">}</span>
-<span class="k">\usetikzlibrary</span><span class="nb">{</span>shapes.geometric<span class="nb">}</span>
-
-<span class="k">\begin</span><span class="nb">{</span>document<span class="nb">}</span>
-<span class="k">\begin</span><span class="nb">{</span>tikzpicture<span class="nb">}</span>[scale=3]
-
-<span class="c">% make a node with variable name pol (with the list of features given) at the location (0,0), and don&#39;t label it</span>
-<span class="k">\node</span> (pol) [draw=none, thick, black!90!black,rotate=0,minimum size=6cm,regular polygon, regular polygon sides=11] at (0,0) <span class="nb">{}</span>;
-
-
-<span class="c">% anchor is &quot;corner 1&quot;</span>
-<span class="c">% label is 1/2/3/4/etc</span>
-<span class="c">% placement is placement w.r.t. coordinate location</span>
-<span class="k">\foreach</span> <span class="k">\anchor</span>/<span class="k">\label</span>/<span class="k">\placement</span> in
-    <span class="nb">{</span>corner 1/<span class="s">$</span><span class="m">1</span><span class="s">$</span>/above,
-     corner 2/<span class="s">$</span><span class="m">2</span><span class="s">$</span>/above left,
-     corner 3/<span class="s">$</span><span class="m">3</span><span class="s">$</span>/left,
-     corner 4/<span class="s">$</span><span class="m">4</span><span class="s">$</span>/left,
-     corner 5/<span class="s">$</span><span class="m">5</span><span class="s">$</span>/below left,
-     corner 6/<span class="s">$</span><span class="m">6</span><span class="s">$</span>/below,
-     corner 7/<span class="s">$</span><span class="m">7</span><span class="s">$</span>/below,
-     corner 8/<span class="s">$</span><span class="m">8</span><span class="s">$</span>/below right,
-     corner 9/<span class="s">$</span><span class="m">9</span><span class="s">$</span>/right,
-     corner 10/<span class="s">$</span><span class="nb">{</span><span class="m">10</span><span class="nb">}</span><span class="s">$</span>/right,
-     corner 11/<span class="s">$</span><span class="nb">{</span><span class="m">11</span><span class="nb">}</span><span class="s">$</span>/above right<span class="nb">}</span>
-<span class="k">\draw</span><span class="na">[shift=(pol.\anchor)]</span> plot coordinates<span class="nb">{</span>(0,0)<span class="nb">}</span> node[font=<span class="k">\scriptsize</span>,<span class="k">\placement</span>] <span class="nb">{</span><span class="k">\label</span><span class="nb">}</span>;
-
-
-<span class="c">% draw a circle connecting all points</span>
-<span class="k">\draw</span> circle[radius=1.01cm];
-
-
-<span class="c">% Draw a red dot at the starting point</span>
-<span class="k">\filldraw</span><span class="na">[red]</span> (pol.corner 1) circle[radius=0.8pt];
-
-<span class="c">% optional: black dots at each circle location</span>
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 2) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 3) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 4) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 5) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 6) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 7) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 8) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 9) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 10) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 11) circle[radius=0.4pt];
-
-<span class="k">\end</span><span class="nb">{</span>tikzpicture<span class="nb">}</span>
-<span class="k">\end</span><span class="nb">{</span>document<span class="nb">}</span>
-</code></pre></div>
-
-<h3 id="josephus-circle-diagram-with-permutation-paths">Josephus Circle Diagram With Permutation Paths</h3>
-<p>Next, we can illustrate cycles in the permutation
-by drawing paths between connected nodes.</p>
-<p>The edges are directed (<code>1 -&gt; 4</code> is not the
-same as <code>4 -&gt; 1</code>). We draw both directed and
-undirected versions.</p>
-<p><a href="https://gist.github.com/charlesreid1/c279eeb798776ae92b8d1cb4666d2ef4">Link to gist with TeX code</a></p>
-<p><img alt="josephus circle diagram with undirected edges" 
-src="images/poly_undirected_circ.png" width="350px" /></p>
-<p><img alt="josephus circle diagram with directed edges" 
-src="images/poly_directed_circ.png" width="350px" /></p>
-<p>The code to generate these diagrams is below.</p>
-<p><strong>Undirected Paths:</strong></p>
-<div class="highlight"><pre><span></span><code><span class="k">\documentclass</span><span class="na">[border=2mm]</span><span class="nb">{</span>standalone<span class="nb">}</span>
-<span class="k">\usepackage</span><span class="nb">{</span>tikz<span class="nb">}</span>
-<span class="k">\usepackage</span><span class="nb">{</span>xintexpr<span class="nb">}</span>
-<span class="k">\usetikzlibrary</span><span class="nb">{</span>shapes.geometric<span class="nb">}</span>
-
-<span class="k">\begin</span><span class="nb">{</span>document<span class="nb">}</span>
-<span class="k">\begin</span><span class="nb">{</span>tikzpicture<span class="nb">}</span>[scale=3]
-
-<span class="c">% make a node with variable name pol (with the list of features given) at the location (0,0), and don&#39;t label it</span>
-<span class="k">\node</span> (pol) [draw=none, thick, black!90!black,rotate=0,minimum size=6cm,regular polygon, regular polygon sides=11] at (0,0) <span class="nb">{}</span>; 
-
-
-<span class="c">% anchor is &quot;corner 1&quot;</span>
-<span class="c">% label is 1/2/3/4/etc</span>
-<span class="c">% placement is placement w.r.t. coordinate location</span>
-<span class="k">\foreach</span> <span class="k">\anchor</span>/<span class="k">\label</span>/<span class="k">\placement</span> in
-    <span class="nb">{</span>corner 1/<span class="s">$</span><span class="m">1</span><span class="s">$</span>/above, 
-     corner 2/<span class="s">$</span><span class="m">2</span><span class="s">$</span>/above left, 
-     corner 3/<span class="s">$</span><span class="m">3</span><span class="s">$</span>/left, 
-     corner 4/<span class="s">$</span><span class="m">4</span><span class="s">$</span>/left,
-     corner 5/<span class="s">$</span><span class="m">5</span><span class="s">$</span>/below left,   
-     corner 6/<span class="s">$</span><span class="m">6</span><span class="s">$</span>/below,
-     corner 7/<span class="s">$</span><span class="m">7</span><span class="s">$</span>/below,
-     corner 8/<span class="s">$</span><span class="m">8</span><span class="s">$</span>/below right,
-     corner 9/<span class="s">$</span><span class="m">9</span><span class="s">$</span>/right,
-     corner 10/<span class="s">$</span><span class="nb">{</span><span class="m">10</span><span class="nb">}</span><span class="s">$</span>/right,
-     corner 11/<span class="s">$</span><span class="nb">{</span><span class="m">11</span><span class="nb">}</span><span class="s">$</span>/above right<span class="nb">}</span>
-<span class="k">\draw</span><span class="na">[shift=(pol.\anchor)]</span> plot coordinates<span class="nb">{</span>(0,0)<span class="nb">}</span> node[font=<span class="k">\scriptsize</span>,<span class="k">\placement</span>] <span class="nb">{</span><span class="k">\label</span><span class="nb">}</span>;
-
-<span class="c">% solution for n = 11, m = 4:</span>
-<span class="c">% ( 1 3 7 6 4 ) ( 2 8 ) ( 5 9 11 ) ( 10 )</span>
-
-<span class="c">% internal paths</span>
-
-<span class="c">% cycle (1 3 7 6 4)</span>
-<span class="k">\path</span> [-] (pol.corner 1) edge (pol.corner 3);
-<span class="k">\path</span> [-] (pol.corner 3) edge (pol.corner 7);
-<span class="k">\path</span> [-] (pol.corner 7) edge (pol.corner 6);
-<span class="k">\path</span> [-] (pol.corner 6) edge (pol.corner 4);
-<span class="k">\path</span> [-] (pol.corner 4) edge (pol.corner 1);
-
-<span class="c">% cycle 2 (2 8)</span>
-<span class="k">\path</span> [-] (pol.corner 2) edge (pol.corner 8);
-<span class="k">\path</span> [-] (pol.corner 8) edge (pol.corner 2);
-
-<span class="c">% cycle 3 (5 9 11 )</span>
-<span class="k">\path</span> [-] (pol.corner 5) edge (pol.corner 9);
-<span class="k">\path</span> [-] (pol.corner 9) edge (pol.corner 11);
-<span class="k">\path</span> [-] (pol.corner 11) edge (pol.corner 5);
-
-
-<span class="c">% draw a circle connecting all points</span>
-<span class="k">\draw</span> circle[radius=1.01cm];
-
-
-<span class="c">% Draw a red dot at the starting point </span>
-<span class="k">\filldraw</span><span class="na">[red]</span> (pol.corner 1) circle[radius=0.8pt];
-
-<span class="c">% optional: black dots at each circle location</span>
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 2) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 3) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 4) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 5) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 6) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 7) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 8) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 9) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 10) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 11) circle[radius=0.4pt];
-
-<span class="k">\end</span><span class="nb">{</span>tikzpicture<span class="nb">}</span>
-<span class="k">\end</span><span class="nb">{</span>document<span class="nb">}</span>
-</code></pre></div>
-
-<p><strong>Directed Paths:</strong></p>
-<div class="highlight"><pre><span></span><code><span class="k">\documentclass</span><span class="na">[border=2mm]</span><span class="nb">{</span>standalone<span class="nb">}</span>
-<span class="k">\usepackage</span><span class="nb">{</span>tikz<span class="nb">}</span>
-<span class="k">\usepackage</span><span class="nb">{</span>xintexpr<span class="nb">}</span>
-<span class="k">\usetikzlibrary</span><span class="nb">{</span>shapes.geometric<span class="nb">}</span>
-
-<span class="k">\begin</span><span class="nb">{</span>document<span class="nb">}</span>
-<span class="k">\begin</span><span class="nb">{</span>tikzpicture<span class="nb">}</span>[scale=3]
-
-<span class="c">% make a node with variable name pol (with the list of features given) at the location (0,0), and don&#39;t label it</span>
-<span class="k">\node</span> (pol) [draw=none, thick, black!90!black,rotate=0,minimum size=6cm,regular polygon, regular polygon sides=11] at (0,0) <span class="nb">{}</span>; 
-
-
-<span class="c">% anchor is &quot;corner 1&quot;</span>
-<span class="c">% label is 1/2/3/4/etc</span>
-<span class="c">% placement is placement w.r.t. coordinate location</span>
-<span class="k">\foreach</span> <span class="k">\anchor</span>/<span class="k">\label</span>/<span class="k">\placement</span> in
-    <span class="nb">{</span>corner 1/<span class="s">$</span><span class="m">1</span><span class="s">$</span>/above, 
-     corner 2/<span class="s">$</span><span class="m">2</span><span class="s">$</span>/above left, 
-     corner 3/<span class="s">$</span><span class="m">3</span><span class="s">$</span>/left, 
-     corner 4/<span class="s">$</span><span class="m">4</span><span class="s">$</span>/left,
-     corner 5/<span class="s">$</span><span class="m">5</span><span class="s">$</span>/below left,   
-     corner 6/<span class="s">$</span><span class="m">6</span><span class="s">$</span>/below,
-     corner 7/<span class="s">$</span><span class="m">7</span><span class="s">$</span>/below,
-     corner 8/<span class="s">$</span><span class="m">8</span><span class="s">$</span>/below right,
-     corner 9/<span class="s">$</span><span class="m">9</span><span class="s">$</span>/right,
-     corner 10/<span class="s">$</span><span class="nb">{</span><span class="m">10</span><span class="nb">}</span><span class="s">$</span>/right,
-     corner 11/<span class="s">$</span><span class="nb">{</span><span class="m">11</span><span class="nb">}</span><span class="s">$</span>/above right<span class="nb">}</span>
-<span class="k">\draw</span><span class="na">[shift=(pol.\anchor)]</span> plot coordinates<span class="nb">{</span>(0,0)<span class="nb">}</span> node[font=<span class="k">\scriptsize</span>,<span class="k">\placement</span>] <span class="nb">{</span><span class="k">\label</span><span class="nb">}</span>;
-
-<span class="c">% solution for n = 11, m = 4:</span>
-<span class="c">% ( 1 3 7 6 4 ) ( 2 8 ) ( 5 9 11 ) ( 10 )</span>
-
-<span class="c">% internal paths</span>
-
-<span class="c">% cycle (1 3 7 6 4)</span>
-<span class="k">\path</span> [-&gt;, shorten &gt; = 3 pt, blue, shorten &lt; = 4 pt, &gt; = stealth] (pol.corner 1) edge (pol.corner 3);
-<span class="k">\path</span> [-&gt;, shorten &gt; = 3 pt, blue, shorten &lt; = 4 pt, &gt; = stealth] (pol.corner 3) edge (pol.corner 7);
-<span class="k">\path</span> [-&gt;, shorten &gt; = 3 pt, blue, shorten &lt; = 4 pt, &gt; = stealth] (pol.corner 7) edge (pol.corner 6);
-<span class="k">\path</span> [-&gt;, shorten &gt; = 3 pt, blue, shorten &lt; = 4 pt, &gt; = stealth] (pol.corner 6) edge (pol.corner 4);
-<span class="k">\path</span> [-&gt;, shorten &gt; = 3 pt, blue, shorten &lt; = 4 pt, &gt; = stealth] (pol.corner 4) edge (pol.corner 1);
-
-<span class="c">% cycle 2 (2 8)</span>
-<span class="k">\path</span> [-&gt;, shorten &gt; = 3 pt, green, shorten &lt; = 4 pt, &gt; = stealth] (pol.corner 2) edge (pol.corner 8);
-<span class="k">\path</span> [-&gt;, shorten &gt; = 3 pt, green, shorten &lt; = 4 pt, &gt; = stealth] (pol.corner 8) edge (pol.corner 2);
-
-<span class="c">% cycle 3 (5 9 11 )</span>
-<span class="k">\path</span> [-&gt;, shorten &gt; = 3 pt, red, shorten &lt; = 4 pt, &gt; = stealth] (pol.corner 5) edge (pol.corner 9);
-<span class="k">\path</span> [-&gt;, shorten &gt; = 3 pt, red, shorten &lt; = 4 pt, &gt; = stealth] (pol.corner 9) edge (pol.corner 11);
-<span class="k">\path</span> [-&gt;, shorten &gt; = 3 pt, red, shorten &lt; = 4 pt, &gt; = stealth] (pol.corner 11) edge (pol.corner 5);
-
-
-<span class="c">% draw a circle connecting all points</span>
-<span class="k">\draw</span> circle[radius=1.01cm];
-
-
-<span class="c">% draw a red dot at the starting point </span>
-<span class="k">\filldraw</span><span class="na">[red]</span> (pol.corner 1) circle[radius=0.8pt];
-
-<span class="c">% optional: black dots at each circle location</span>
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 2) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 3) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 4) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 5) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 6) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 7) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 8) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 9) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 10) circle[radius=0.4pt];
-<span class="k">\filldraw</span><span class="na">[black]</span> (pol.corner 11) circle[radius=0.4pt];
-
-<span class="k">\end</span><span class="nb">{</span>tikzpicture<span class="nb">}</span>
-<span class="k">\end</span><span class="nb">{</span>document<span class="nb">}</span>
-</code></pre></div>
-
-<h2 id="next-steps-examples-and-solutions">Next Steps: Examples and Solutions</h2>
-<p>So far in <strong><a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">Part 1</a></strong> we have covered some common
-forms of the Josephus problem.</p>
-<p>In <strong><a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">Part 2</a></strong> we'll cover some examples 
-of different <span class="math">\(n, m\)</span> values (<span class="math">\(n\)</span> is circle size,
-<span class="math">\(m\)</span> is skip length) and show how the
-process plays out.</p>
-<p>In <strong><a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">Part 3</a></strong> we will show the solution of the
-special case of <span class="math">\(m = 2\)</span> (the double-step case).</p>
-<p>In <strong><a href="#">Part 4</a></strong> we will show several ways to solve
-the general case, and walk through some examples
-where we apply the solution procedure.</p>
-<script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
-    var align = "center",
-        indent = "0em",
-        linebreak = "false";
-
-    if (false) {
-        align = (screen.width < 768) ? "left" : align;
-        indent = (screen.width < 768) ? "0em" : indent;
-        linebreak = (screen.width < 768) ? 'true' : linebreak;
-    }
-
-    var mathjaxscript = document.createElement('script');
-    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
-    mathjaxscript.type = 'text/javascript';
-    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
-
-    var configscript = document.createElement('script');
-    configscript.type = 'text/x-mathjax-config';
-    configscript[(window.opera ? "innerHTML" : "text")] =
-        "MathJax.Hub.Config({" +
-        "    config: ['MMLorHTML.js']," +
-        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
-        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
-        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
-        "    displayAlign: '"+ align +"'," +
-        "    displayIndent: '"+ indent +"'," +
-        "    showMathMenu: true," +
-        "    messageStyle: 'normal'," +
-        "    tex2jax: { " +
-        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
-        "        displayMath: [ ['$$','$$'] ]," +
-        "        processEscapes: true," +
-        "        preview: 'TeX'," +
-        "    }, " +
-        "    'HTML-CSS': { " +
-        "        availableFonts: ['STIX', 'TeX']," +
-        "        preferredFont: 'STIX'," +
-        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
-        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
-        "    }, " +
-        "}); " +
-        "if ('default' !== 'default') {" +
-            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-        "}";
-
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
-}
-</script></div>
-
-    </div>
-</div>
-
-<div class="v20"></div>
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="tags">
-            <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/graphs.html">graphs</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/puzzles.html">puzzles</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/algorithms.html">algorithms</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/josephus.html">josephus</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/latex.html">latex</a>
+                    <a href="https://charlesreid1.github.io/tag/combinatorics.html">combinatorics</a>
                     &nbsp;&nbsp;
         </div>
 
@@ -2325,6 +2183,12 @@ where we apply the solution procedure.</p>
 
             <h2>March 2019</h2>
 
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html">The Josephus Problem: Part 5: Solving the General Case</a>
+            </p>
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S</a>
+            </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">The Josephus Problem: Part 3: Solving the Double Step Case</a>
             </p>
