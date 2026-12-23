@@ -2,7 +2,6 @@ Title: Slurm on AWS: Part 2: Storage
 Date: 2024-10-14 12:00
 Category: Computer Science
 Tags: slurm, aws, hpc, ec2
-Status: draft
 
 [TOC]
 
