@@ -2,13 +2,12 @@ Title: Slurm on AWS: Part 1: Faking a Data Center
 Date: 2024-10-07 12:00
 Category: Computer Science
 Tags: slurm, aws, hpc, ec2, python, bash
-Status: draft
 
 [TOC]
 
 # Summary
 
-This is the first post in a four-part series about running a
+This is the first post in a five-part series about running a
 [Slurm](https://slurm.schedmd.com/) cluster on AWS, where the worker
 nodes are EC2 instances that get created when jobs need them and
 terminated when the jobs are done. I ran a cluster built this way at a
@@ -17,12 +16,13 @@ previous job, and this series writes down how it worked.
 The series is divided into four parts:
 
 - Part 1 (this post) - how Slurm is made to think it lives in a data center
-- Part 2 - starting up the controller and the workers, shared and individual resources, the machine image, and node names that map to instance types
-- Part 3 - the scripts that glue Slurm to the EC2 API
-- Part 4 - the cluster itself: partitions, instance types, and node pools
+- [Part 2]({filename}2024-slurm-aws-part2.md) - storage: the login node, the shared filesystem, the scratch filesystem, and S3
+- [Part 3]({filename}2024-slurm-aws-part3.md) - starting up the controller and the workers, the machine image, and instance types for many partitions
+- [Part 4]({filename}2024-slurm-aws-part4.md) - the scripts that glue Slurm to the EC2 API
+- [Part 5]({filename}2024-slurm-aws-part5.md) - the cluster itself: partitions, instance types, and node pools
 
 The code in this post is short sketches of each script, with error
-handling left out. Part 3 has the full scripts.
+handling left out. [Part 4]({filename}2024-slurm-aws-part4.md) has the full scripts.
 
 # The Problem
 
@@ -122,25 +122,25 @@ All four controller scripts live in `/usr/sbin/` on the controller.
 Nothing on a worker calls the EC2 API to create or terminate
 instances; a worker only reads its own tags.
 
-![The controller instance holds the Slurm node list, slurmctld, slurm_resume.sh, slurm_suspend.sh, slurm_scaling.py, and slurm_reaper.py. slurmctld runs slurm_resume.sh when a pending job needs powered-down nodes and slurm_suspend.sh when a node is idle for SuspendTime. Both scripts call slurm_scaling.py with a node name and up or down, and slurm_scaling.py calls run_instances and terminate_instances on EC2. slurm_reaper.py, run by cron, reads the node list with scontrol show nodes and reads and terminates EC2 instances. EC2 starts the worker instance, tagged Name=node001, whose user data starts slurmd and registers with slurmctld.](images/slurm-aws-concept.svg)
+![The controller instance holds the Slurm node list, slurmctld, slurm_resume.sh, slurm_suspend.sh, slurm_scaling.py, and slurm_reaper.py. slurmctld runs slurm_resume.sh when a pending job needs powered-down nodes and slurm_suspend.sh when a node is idle for SuspendTime. Both scripts call slurm_scaling.py with a node name and up or down, and slurm_scaling.py calls run_instances and terminate_instances on EC2. slurm_reaper.py, run by cron, reads the node list with scontrol show nodes and reads and terminates EC2 instances. EC2 starts the worker instance, tagged Name=node001, whose user data starts slurmd and registers with slurmctld.](/images/slurm-aws-concept.svg)
 
-slurm_scaling.py tags each new instance with two tags: `Name`, set to
-the Slurm node name, and `Cluster`, set to the cluster's name. The
-instance for `node001` carries `Name=node001`. The scripts keep no other
+slurm_scaling.py tags each new instance with two tags: Name, set to
+the Slurm node name, and Cluster, set to the cluster's name. The
+instance for `node001` carries the tag Name=node001. The scripts keep no other
 record of which instance belongs to which node:
 
-- The worker user data reads the new instance's own `Name` tag to find out which Slurm node the instance is supposed to be.
-- slurm_scaling.py looks up instances by `Name` and `Cluster` tags to find the instance to terminate.
-- slurm_reaper.py matches Slurm nodes to instances by `Name` tag.
+- The worker user data reads the new instance's own Name tag to find out which Slurm node the instance is supposed to be.
+- slurm_scaling.py looks up instances by Name and Cluster tags to find the instance to terminate.
+- slurm_reaper.py matches Slurm nodes to instances by Name tag.
 
-The `Cluster` tag lets several Slurm clusters share one AWS account.
+The Cluster tag lets several Slurm clusters share one AWS account.
 Each cluster has its own controller and its own `slurm.conf`, and two
-clusters can both have a node named `node001`; a `Name` tag alone would
+clusters can both have a node named `node001`; a Name tag alone would
 let a development cluster's slurm_scaling.py terminate the production
 cluster's `node001`. Every EC2 lookup in these scripts filters on
-`Cluster` as well as `Name`, and the value is the same string as
+Cluster as well as Name, and the value is the same string as
 `ClusterName` in that cluster's `slurm.conf`. The controller's IAM role
-can enforce the same boundary with a condition on the `Cluster` tag, so
+can enforce the same boundary with a condition on the Cluster tag, so
 a bug in one cluster's scripts cannot terminate another cluster's
 instances.
 
@@ -251,8 +251,8 @@ back). With one partition, one hardcoded line does the job. The `CPUs`
 and `RealMemory` values in `slurm.conf` play no part in this choice:
 Slurm uses those values to decide how many jobs fit on a node, AWS never
 sees them, and keeping them in step with the instance type is the
-cluster administrator's job. Part 2 covers node names that carry the
-instance type, so one script can serve many partitions.
+cluster administrator's job. [Part 3]({filename}2024-slurm-aws-part3.md) covers picking instance types for
+many partitions.
 
 The `slurm-worker` launch template holds everything shared by all
 workers: the machine image, network, security groups, disk, IAM role,
@@ -272,7 +272,7 @@ endpoint at `169.254.169.254` that every EC2 instance can query for
 facts about itself, for the instance ID, region, and private hostname;
 the first `curl` call gets a session token, which the metadata service
 requires on every later request. The script then reads the instance's
-`Name` tag, which slurm_scaling.py set to the Slurm node name:
+Name tag, which slurm_scaling.py set to the Slurm node name:
 
 ```bash
 #!/bin/bash
@@ -291,8 +291,8 @@ NODE_NAME=$(aws ec2 describe-tags --region $REGION \
 
 hostnamectl set-hostname "$NODE_NAME"
 
-# Part 2: mount shared filesystems, create users,
-# fetch the MUNGE key and slurm.conf
+# Part 3: mount shared filesystems, create users,
+# install the MUNGE key and slurm.conf
 
 systemctl start slurmd
 scontrol update NodeName="$NODE_NAME" NodeAddr="$(meta local-hostname)"
@@ -308,7 +308,7 @@ from then on the controller can reach the worker's `slurmd` and send it
 jobs. `scontrol` on the worker finds the controller through the
 worker's copy of `slurm.conf`, and `slurmctld` trusts the request
 because the worker has the cluster's MUNGE key (MUNGE is the shared-key
-authentication service Slurm daemons use to trust each other). Part 2
+authentication service Slurm daemons use to trust each other). [Part 3]({filename}2024-slurm-aws-part3.md)
 covers the rest of the worker user data, including where those two
 files come from.
 
@@ -331,8 +331,8 @@ from this line in `/etc/cron.d/slurm_reaper` on the controller:
 
 The reaper reads Slurm's node list with `scontrol show nodes` and EC2's
 instance list with a `describe_instances` call filtered on the
-`Cluster` tag, then matches the two lists by `Name` tag. The block below
-gives the reaper's logic in pseudocode, and Part 3 has the real script:
+Cluster tag, then matches the two lists by Name tag. The block below
+gives the reaper's logic in pseudocode, and [Part 4]({filename}2024-slurm-aws-part4.md) has the real script:
 
 ```text
 nodes = scontrol show nodes
@@ -358,13 +358,13 @@ lose nodes and the AWS bill grows.
 The sequence diagram below follows one job from `sbatch` to
 termination:
 
-![A sequence diagram with five participants: the user, slurmctld on the controller, the controller scripts slurm_resume.sh, slurm_suspend.sh, and slurm_scaling.py, EC2, and the worker instance. The user runs sbatch. slurmctld runs ResumeProgram with a hostlist. The controller scripts call run_instances with a Name tag per node. EC2 boots the worker from the launch template. The worker user data reads the instance's Name tag, sets the hostname, and starts slurmd, then runs scontrol update to send slurmctld the worker's address. slurmctld starts the job on the worker, and the worker reports the job finished. After the node sits idle for SuspendTime seconds, slurmctld runs SuspendProgram, and the controller scripts call terminate_instances.](images/slurm-aws-job-lifecycle.svg)
+![A sequence diagram with five participants: the user, slurmctld on the controller, the controller scripts slurm_resume.sh, slurm_suspend.sh, and slurm_scaling.py, EC2, and the worker instance. The user runs sbatch. slurmctld runs ResumeProgram with a hostlist. The controller scripts call run_instances with a Name tag per node. EC2 boots the worker from the launch template. The worker user data reads the instance's Name tag, sets the hostname, and starts slurmd, then runs scontrol update to send slurmctld the worker's address. slurmctld starts the job on the worker, and the worker reports the job finished. After the node sits idle for SuspendTime seconds, slurmctld runs SuspendProgram, and the controller scripts call terminate_instances.](/images/slurm-aws-job-lifecycle.svg)
 
 From one node's point of view, the same lifecycle is a set of states.
 The `sinfo` command shows them with a suffix on the state name: `~` for
 powered down, `#` for powering up, and `%` for powering down.
 
-![A state diagram for one node. A powered-down node (idle~) moves to powering up (alloc#) when a job needs the node. Powering up moves to allocated when slurmd registers, or to down when there is no registration within ResumeTimeout. Allocated moves to idle when the job finishes, and idle moves back to allocated for the next job. Idle moves to powering down (idle%) after SuspendTime, and powering down moves to powered down after SuspendTimeout. The reaper resets a down node to powered down.](images/slurm-aws-node-states.svg)
+![A state diagram for one node. A powered-down node (idle~) moves to powering up (alloc#) when a job needs the node. Powering up moves to allocated when slurmd registers, or to down when there is no registration within ResumeTimeout. Allocated moves to idle when the job finishes, and idle moves back to allocated for the next job. Idle moves to powering down (idle%) after SuspendTime, and powering down moves to powered down after SuspendTimeout. The reaper resets a down node to powered down.](/images/slurm-aws-node-states.svg)
 
 # Timeouts
 
@@ -387,10 +387,9 @@ own node name.
 
 # Next Up
 
-[Part 2]({filename}2024-slurm-aws-part2.md) covers how the controller and
-the workers start up: the rest of the worker user data, the shared
-filesystems, and the machine image that keeps boot times short enough
-for a 15-minute `ResumeTimeout`.
+[Part 2]({filename}2024-slurm-aws-part2.md) covers storage: the login node
+where users submit jobs, the shared and scratch filesystems
+that the workers mount, and how data gets from S3 to the workers.
 
 # References
 
