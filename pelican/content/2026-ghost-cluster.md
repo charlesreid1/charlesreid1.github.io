@@ -1,4 +1,4 @@
-Title: Ghost Cluster: A Slurm on AWS Simulator
+Title: Ghost Cluster: A Slurm-on-AWS Simulator
 Date: 2026-12-26 12:00
 Category: Computer Science
 Tags: slurm, aws, hpc, ec2, javascript
