@@ -99,6 +99,232 @@
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
+                Slurm on AWS: Part 5: Partitions, Instance Types, and Node Pools
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2024-11-04T12:00:00-08:00" pubdate>Monday 11/04/2024</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#node-definitions">Node Definitions</a></li>
+<li><a href="#partitions-and-node-pools">Partitions and Node Pools</a><ul>
+<li><a href="#several-sizes-in-one-partition">Several Sizes in One Partition</a></li>
+<li><a href="#spot-and-on-demand-partitions">Spot and On-Demand Partitions</a></li>
+<li><a href="#partitions-per-workload">Partitions per Workload</a></li>
+</ul>
+</li>
+<li><a href="#limits">Limits</a></li>
+<li><a href="#scheduling-settings">Scheduling Settings</a></li>
+<li><a href="#changing-a-pools-instance-type">Changing a Pool's Instance Type</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p>This is the last post in a five-part series about running a
+<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
+nodes are EC2 instances that get created when jobs need them and
+terminated when the jobs are done.</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> - the scripts that glue Slurm to the EC2 API</li>
+<li>Part 5 (this post) - the cluster itself: partitions, instance types, and node pools</li>
+</ul>
+<p>The examples in the earlier posts had one or two partitions. The
+cluster below has three partitions and five node pools, and each pool
+is one EC2 instance type.</p>
+<h1 id="node-definitions">Node Definitions</h1>
+<p>A <code>NodeName</code> line in slurm.conf defines a node pool: a range of
+identically sized nodes, which in this cluster means one instance type.</p>
+<div class="highlight"><pre><span></span><code>NodeName=highmem[001-016] CPUs=32 RealMemory=250000 State=CLOUD
+</code></pre></div>
+
+<p><code>CPUs</code> and <code>RealMemory</code> (in megabytes) have to describe the instance
+that slurm_scaling.py starts for the pool (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>). On EC2, <code>CPUs</code>
+counts vCPUs, and a vCPU is one hardware thread, so the 32 vCPUs of an
+r7i.8xlarge are 16 cores with two threads each.</p>
+<p>To get the numbers, start one instance of each type from the worker
+machine image and run <code>slurmd -C</code> on the instance. <code>slurmd -C</code> prints a
+<code>NodeName</code> line with the CPUs, sockets, cores, threads, and memory that
+<code>slurmd</code> detects. Copy <code>CPUs</code> from that line, and set <code>RealMemory</code> a few
+percent below the detected memory. Two instances of one type can report
+slightly different amounts of memory, and <code>slurmctld</code> refuses to
+schedule jobs on a node that registers with less memory than slurm.conf
+promises.</p>
+<h1 id="partitions-and-node-pools">Partitions and Node Pools</h1>
+<p>A partition can hold more than one node pool. The example below has
+three partitions and five pools:</p>
+<div class="highlight"><pre><span></span><code>NodeName=batch-small[001-064]  CPUs=4  RealMemory=15000  Weight=1   State=CLOUD
+NodeName=batch-medium[001-064] CPUs=16 RealMemory=60000  Weight=10  State=CLOUD
+NodeName=batch-large[001-032]  CPUs=32 RealMemory=120000 Weight=100 State=CLOUD
+NodeName=highmem[001-016]      CPUs=32 RealMemory=250000 State=CLOUD
+NodeName=ondemand[001-016]     CPUs=16 RealMemory=60000  State=CLOUD
+
+PartitionName=batch    Nodes=batch-small[001-064],batch-medium[001-064],batch-large[001-032] Default=YES State=UP
+PartitionName=highmem  Nodes=highmem[001-016]  State=UP
+PartitionName=ondemand Nodes=ondemand[001-016] State=UP
+</code></pre></div>
+
+<p>The instance type table in slurm_scaling.py (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a>) gets one entry
+per pool:</p>
+<div class="highlight"><pre><span></span><code><span class="n">INSTANCE_TYPES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="c1"># node name prefix -&gt; (instance type, use spot)</span>
+    <span class="s2">&quot;batch-small&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;m7i.xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s2">&quot;batch-medium&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;m7i.4xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s2">&quot;batch-large&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;m7i.8xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s2">&quot;highmem&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;r7i.8xlarge&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span>
+    <span class="s2">&quot;ondemand&quot;</span><span class="p">:</span> <span class="p">(</span><span class="s2">&quot;m7i.4xlarge&quot;</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p><img alt="The batch partition holds three node pools: batch-small (m7i.xlarge, Weight=1), batch-medium (m7i.4xlarge, Weight=10), and batch-large (m7i.8xlarge, Weight=100), all spot. The highmem partition holds the highmem pool (r7i.8xlarge, spot). The ondemand partition holds the ondemand pool (m7i.4xlarge, on-demand)." src="/images/slurm-aws-partitions.svg"></p>
+<h2 id="several-sizes-in-one-partition">Several Sizes in One Partition</h2>
+<p>The <code>batch</code> partition holds three sizes of instance, and <code>Weight</code> picks
+among them. Slurm gives a job the lowest-weight nodes that satisfy the
+job's request. A job asking for 2 CPUs and 4 GB lands on a
+<code>batch-small</code> node, the smallest and cheapest instance that fits. A job
+asking for 24 CPUs does not fit on a <code>batch-small</code> or <code>batch-medium</code>
+node, so Slurm resumes a <code>batch-large</code> node. Users submit every job to
+<code>batch</code>, and Slurm picks the instance size.</p>
+<h2 id="spot-and-on-demand-partitions">Spot and On-Demand Partitions</h2>
+<p>Spot instances cost much less than on-demand instances, and AWS can
+take a spot instance back with two minutes' warning. Jobs that can
+start over from the beginning, or from a checkpoint, belong in spot
+partitions. Jobs that cannot afford an interruption, such as a
+multi-day job with no checkpoints, go to the <code>ondemand</code> partition with
+<code>sbatch --partition=ondemand</code>. The <code>ondemand</code> pool is small on purpose,
+because each of its instances costs full price.</p>
+<h2 id="partitions-per-workload">Partitions per Workload</h2>
+<p>A cluster shared by several teams can give each team's workload its own
+partition: i4i instances for a workload that needs local NVMe disks, or
+small instances for a workload of many small jobs. Each team can then
+change its partition's instance types and limits without touching the
+other teams' partitions.</p>
+<h1 id="limits">Limits</h1>
+<p>The size of each <code>NodeName</code> range is the hard cap on instances.
+<code>batch-large[001-032]</code> can never start more than 32 instances, however
+many jobs are waiting. The node ranges are the main cost control in the
+cluster, so each range should be no bigger than the bill the pool is
+allowed to run up. The partition setting <code>MaxNodes</code> sets a different
+cap: the most nodes any one job in the partition can use.</p>
+<p>Three more settings keep a single job from holding an instance longer,
+or holding more of an instance, than the job needs:</p>
+<div class="highlight"><pre><span></span><code>PartitionName=batch ... DefaultTime=04:00:00 MaxTime=2-00:00:00
+DefMemPerCPU=3500
+</code></pre></div>
+
+<p><code>DefaultTime</code> gives a job submitted without <code>--time</code> a four-hour limit,
+and <code>MaxTime</code> stops any job in <code>batch</code> at two days. A job stuck in a
+loop with no time limit keeps its instance running, and billed, until
+someone notices.</p>
+<p><code>DefMemPerCPU</code> gives a job that asks for CPUs and no memory 3500 MB per
+CPU. Without <code>DefMemPerCPU</code>, Slurm gives that job all of the node's
+memory, and no other job fits on the node.</p>
+<h1 id="scheduling-settings">Scheduling Settings</h1>
+<p>Five lines in slurm.conf set how jobs share instances and which jobs
+start first:</p>
+<div class="highlight"><pre><span></span><code>SchedulerType=sched/backfill
+SelectType=select/cons_tres
+SelectTypeParameters=CR_CPU_Memory
+TaskPlugin=task/cgroup
+ProctrackType=proctrack/cgroup
+</code></pre></div>
+
+<p><code>select/cons_tres</code> with <code>CR_CPU_Memory</code> makes Slurm count CPUs and
+memory as consumable resources, so several jobs share one instance
+until the instance runs out of CPUs or memory. Without consumable
+resources, Slurm gives each job whole nodes, and a 1-CPU job holds a
+32-CPU instance.</p>
+<p><code>sched/backfill</code> lets Slurm start small jobs ahead of a large waiting
+job, as long as the small jobs finish before the large job could start.
+Backfill needs a time limit on every job, which is a second reason to
+set <code>DefaultTime</code>.</p>
+<p>The two cgroup plugins use Linux control groups (cgroups) to hold each
+job to the CPUs and memory the job asked for. A job that uses more
+memory than the job requested gets killed before the job starves the
+other jobs on the instance. A cgroup.conf file next to slurm.conf turns
+the limits on with <code>ConstrainCores=yes</code> and <code>ConstrainRAMSpace=yes</code>.</p>
+<p>When jobs share an instance, <code>SuspendTime</code> (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>) starts counting when
+the last job on the instance ends.</p>
+<h1 id="changing-a-pools-instance-type">Changing a Pool's Instance Type</h1>
+<p>Moving a pool to a newer instance type takes four steps:</p>
+<ol>
+<li>Drain the pool with <code>scontrol update NodeName=batch-medium[001-064] State=DRAIN</code>, so no new jobs start on the pool. Running jobs finish, Slurm suspends the idle nodes as usual, and <code>sinfo</code> shows the pool as <code>drained~</code> once every instance is gone.</li>
+<li>Change the pool's entry in the instance type table in slurm_scaling.py.</li>
+<li>Change <code>CPUs</code> and <code>RealMemory</code> on the pool's <code>NodeName</code> line to match the new instance type, and push the new slurm.conf (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a>).</li>
+<li>Return the pool to service with <code>scontrol update NodeName=batch-medium[001-064] State=RESUME</code>.</li>
+</ol>
+<p>The pool keeps its node names, so no partition line changes. A naming
+convention that puts the instance type in the node name (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>)
+makes this change larger: every node in the pool gets a new name, and
+every partition line that lists the pool changes with the names.</p>
+<h1 id="references">References</h1>
+<ul>
+<li><a href="https://slurm.schedmd.com/slurm.conf.html">slurm.conf man page</a></li>
+<li><a href="https://slurm.schedmd.com/cgroup.conf.html">cgroup.conf man page</a></li>
+<li><a href="https://slurm.schedmd.com/cons_tres.html">Slurm consumable resources</a></li>
+<li><a href="https://slurm.schedmd.com/sched_config.html">Slurm scheduling configuration guide</a></li>
+<li><a href="https://aws.amazon.com/ec2/instance-types/">EC2 instance types</a></li>
+</ul></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+  	            	</article>
+  	            	<article>
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
                 Slurm on AWS: Part 4: The Scaling Scripts
             </b></h1>
         
@@ -718,214 +944,6 @@ slurm_suspend.sh, slurm_scaling.py, the reaper, and keeping
 
 <div class="v200"></div>
   	            	</article>
-  	            	<article>
-<header>
-<div class="row">
-
-
-    <div class="col-md-12">
-        <div class="headtext" style="text-align: center;">
-            <h1><b>
-                Slurm on AWS: Part 2: Storage
-            </b></h1>
-        
-            <p class="lead">
-                Posted 
-                <time datetime="2024-10-14T12:00:00-07:00" pubdate>Monday 10/14/2024</time>
-                in 
-                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
-                </p>
-            <p>
-            <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">permalink</a>
-            </span>
-            </p>
-        </div>
-
-    </div>
-
-</div>
-</header>
-
-
-<div class="v50"></div>
-
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
-<li><a href="#summary">Summary</a></li>
-<li><a href="#login-node">Login Node</a></li>
-<li><a href="#shared-filesystem">Shared Filesystem</a></li>
-<li><a href="#scratch-filesystem">Scratch Filesystem</a></li>
-<li><a href="#data-in-s3">Data in S3</a></li>
-<li><a href="#worker-disks">Worker Disks</a></li>
-<li><a href="#mounts-on-each-machine">Mounts on Each Machine</a></li>
-<li><a href="#next-up">Next Up</a></li>
-<li><a href="#references">References</a></li>
-</ul>
-</div>
-<h1 id="summary">Summary</h1>
-<p>This is the second post in a five-part series about running a
-<a href="https://slurm.schedmd.com/">Slurm</a> cluster on AWS, where the worker
-nodes are EC2 instances that get created when jobs need them and
-terminated when the jobs are done.</p>
-<ul>
-<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
-<li>Part 2 (this post) - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
-<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
-<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> - the scripts that glue Slurm to the EC2 API</li>
-<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> - the cluster itself: partitions, instance types, and node pools</li>
-</ul>
-<p>Workers that come and go make storage harder than in a server room. A
-job runs on a worker that did not exist when the user submitted the
-job, and the worker's disks vanish a few minutes after the job ends.
-This post covers where users work, where job files live, and how data
-gets from S3 to the workers.</p>
-<h1 id="login-node">Login Node</h1>
-<p>A cluster in a server room usually has a login node: a machine where
-users log in, edit files, and submit jobs with <code>sbatch</code>, and which never
-runs batch jobs itself. The login node and the compute nodes share a
-filesystem, so a file a user writes on the login node is the same file
-a job reads on a compute node.</p>
-<p>A cluster on AWS needs the same arrangement: some machine that users
-can log in to, which mounts the cluster's shared filesystem and can run
-<code>sbatch</code>. The login machine can be a small instance used only to submit
-jobs, a large instance that several users share as a workstation for
-writing and testing code, or a group of always-on instances. The login
-machine can also sit behind something more advanced, such as a
-web-based service where users submit Slurm jobs from a browser, or a
-custom job submission API that other programs call. Each login machine
-has two requirements:</p>
-<ul>
-<li>the same shared filesystem the workers mount, at the same paths</li>
-<li>Slurm's commands, plus enough configuration for <code>sbatch</code> to reach <code>slurmctld</code> on the controller (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>)</li>
-</ul>
-<p>A login node runs no <code>slurmd</code> and never appears in Slurm's node list.</p>
-<h1 id="shared-filesystem">Shared Filesystem</h1>
-<p>A Slurm cluster needs one filesystem that the login node and every
-worker mount at the same path. In this post, the shared filesystem is
-mounted at <code>/shared</code>. On AWS, EFS (Elastic File System) is a managed
-NFS server that any instance in the same network can mount. Users' home
-directories can live on the shared filesystem, but Slurm does not
-require home directories there: any shared directory works.</p>
-<p>The workers need the shared filesystem because of how Slurm runs a
-batch job. When a user runs <code>sbatch job.sh</code> in <code>/shared/alice/project</code>
-on the login node, <code>sbatch</code> sends the job script to <code>slurmctld</code> and
-records the directory the user submitted from. <code>slurmd</code> on the worker
-starts the job in <code>/shared/alice/project</code>, so every relative path in
-the job script points into that directory on the worker, and the job's
-output file, <code>slurm-&lt;job id&gt;.out</code>, lands in that directory too. The
-user reads the output on the login node, through the same filesystem.</p>
-<p>A job submitted from a directory that exists only on the login node
-goes wrong. The worker cannot enter the submit directory, so Slurm runs
-the job in <code>/tmp</code> on the worker, the output file has no directory to
-land in, and relative paths in the job script point at nothing.</p>
-<p>The controller does not need the shared filesystem for jobs, because
-<code>sbatch</code> hands the job script to <code>slurmctld</code> and the controller never
-reads job files. A cluster can still keep the controller's state
-directory on the shared filesystem, so a replacement controller can
-pick up the job queue (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>), and in that case the controller mounts
-the shared filesystem too.</p>
-<p>NFS records each file's owner as a numeric user ID. A user needs the
-same numeric user ID on every machine that mounts the shared
-filesystem, or the user's jobs cannot read the user's own files; <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a>
-covers keeping the IDs in step.</p>
-<h1 id="scratch-filesystem">Scratch Filesystem</h1>
-<p>The shared filesystem is the wrong place for a job's heavy reading and
-writing. A few hundred workers reading large inputs from <code>/shared</code> at
-once would slow <code>/shared</code> for every user on the login node, including
-users who are only editing a file.</p>
-<p>Job data goes on a second filesystem, mounted at <code>/scratch</code>, built for
-throughput. On AWS, FSx for Lustre is a managed Lustre filesystem.
-Lustre is a parallel filesystem: Lustre spreads each file across many
-storage servers, so many workers can read and write at once without
-waiting on one server.</p>
-<p>The scratch filesystem is mounted on the login node and on every
-worker. The controller never reads job data, so the controller does not
-mount <code>/scratch</code>.</p>
-<p>Scratch means temporary. Data gets copied onto <code>/scratch</code> for a batch
-of jobs, and anything worth keeping gets copied off <code>/scratch</code> to S3
-once the jobs finish.</p>
-<h1 id="data-in-s3">Data in S3</h1>
-<p>Datasets and results live long-term in S3 buckets. S3 holds objects,
-not files in directories, so a program cannot open an S3 object the way
-the program opens a file on <code>/scratch</code>; something has to copy the data
-first.</p>
-<p>Each job could copy its own inputs from S3 at the start of the job, but
-the copy would run on the most expensive machine in the picture. A
-worker is billed for every minute the worker waits on the network, a
-hundred jobs that need the same reference data copy the data a hundred
-times, and a spot worker that AWS reclaims partway through a copy throws
-the copy away.</p>
-<p>Users stage the data from the login node instead:</p>
-<ol>
-<li>On the login node, copy the inputs from S3 to <code>/scratch</code>.</li>
-<li>Write a job script in <code>/shared</code> and submit the jobs with <code>sbatch</code>.</li>
-<li>On the workers, the jobs read inputs from <code>/scratch</code>, write results to <code>/scratch</code>, and write logs to the submit directory in <code>/shared</code>.</li>
-<li>On the login node, copy the results from <code>/scratch</code> to S3.</li>
-</ol>
-<p>With staging done on the login node, the workers spend their time on
-computation, and the workers need no access to the S3 buckets that
-hold job data.</p>
-<h1 id="worker-disks">Worker Disks</h1>
-<p>Each worker also has disks of its own:</p>
-<ul>
-<li><strong>Root disk:</strong> an EBS (Elastic Block Store) volume created with the instance and deleted when the instance terminates.</li>
-<li><strong>Local NVMe disks:</strong> instance types with a "d" after the generation number (m6id, r6id) and the i4i storage-optimized types come with fast disks attached to the host, whose contents vanish when the instance stops or terminates.</li>
-</ul>
-<p>A job can use a worker's own disks for temporary files during the job,
-and the local NVMe disks are the fastest storage in the cluster. Anything
-the job needs to keep has to land on <code>/scratch</code> or <code>/shared</code> before the
-job ends. Once the node sits idle for <code>SuspendTime</code> (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a>), Slurm
-terminates the instance, and the instance's disks are gone.</p>
-<h1 id="mounts-on-each-machine">Mounts on Each Machine</h1>
-<p>Putting the pieces together:</p>
-<ul>
-<li><strong>Login node:</strong> <code>/shared</code> and <code>/scratch</code>, plus access to the S3 buckets for staging.</li>
-<li><strong>Controller:</strong> <code>/shared</code>, only if Slurm's state directory lives on the shared filesystem.</li>
-<li><strong>Workers:</strong> <code>/shared</code> and <code>/scratch</code>, plus each worker's own disks.</li>
-</ul>
-<p><img alt="Users log in to the login node with SSH. The login node and the workers mount EFS at /shared, and the controller mounts EFS only for Slurm's state directory. The login node and the workers mount FSx for Lustre at /scratch. Only the login node talks to the S3 buckets, copying inputs in and results out." src="/images/slurm-aws-storage.svg"></p>
-<h1 id="next-up">Next Up</h1>
-<p><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> covers how the controller
-and the workers start up: the configuration that has to match on every
-machine, the worker user data, the machine image, and one cluster per
-environment.</p>
-<h1 id="references">References</h1>
-<ul>
-<li><a href="https://docs.aws.amazon.com/efs/latest/ug/whatisefs.html">Amazon EFS</a></li>
-<li><a href="https://docs.aws.amazon.com/fsx/latest/LustreGuide/what-is.html">Amazon FSx for Lustre</a></li>
-<li><a href="https://slurm.schedmd.com/sbatch.html">sbatch man page</a></li>
-</ul></div>
-
-    </div>
-</div>
-
-<div class="v20"></div>
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="tags">
-            <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
-                    &nbsp;&nbsp;
-        </div>
-
-    </div>
-</div>
-
-
-<div class="v200"></div>
-  	            	</article>
 
 <div class="row">
     <div class="col-md-4 col-centered" style="text-align: center;">
@@ -961,6 +979,9 @@ environment.</p>
 
             <h2>December 2026</h2>
 
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/ghost-cluster-a-slurm-on-aws-simulator.html">Ghost Cluster: A Slurm on AWS Simulator</a>
+            </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/advent-of-code-2026-day-3-stones.html">Advent of Code 2026: Day 3: Stones</a>
             </p>

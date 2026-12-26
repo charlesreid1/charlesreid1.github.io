@@ -99,6 +99,340 @@
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
+                Ghost Cluster: A Slurm on AWS Simulator
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2026-12-26T12:00:00-08:00" pubdate>Saturday 12/26/2026</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/ghost-cluster-a-slurm-on-aws-simulator.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#the-simulated-cluster">The Simulated Cluster</a></li>
+<li><a href="#calm-day">Calm Day</a></li>
+<li><a href="#spot-capacity-crunch">Spot Capacity Crunch</a></li>
+<li><a href="#slow-boots-and-a-short-resumetimeout">Slow Boots and a Short ResumeTimeout</a></li>
+<li><a href="#flaky-user-data">Flaky User Data</a></li>
+<li><a href="#job-burst-after-a-quiet-night">Job Burst After a Quiet Night</a></li>
+<li><a href="#code">Code</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/">Ghost Cluster</a> is a web
+page that simulates the <a href="https://slurm.schedmd.com/">Slurm</a> cluster from
+the five-part Slurm on AWS series, where the worker nodes are EC2
+(Amazon's virtual machine service) instances that get created when jobs
+need them and terminated when the jobs are done:</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> - the scripts that glue Slurm to the EC2 API</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> - the cluster itself: partitions, instance types, and node pools</li>
+</ul>
+<p>The simulator runs the Slurm controller daemon, slurmctld, with power
+saving turned on, the four controller scripts from Part 4, and an EC2
+that boots instances slowly, throttles API (application programming
+interface) calls, runs out of spot capacity, and takes spot instances
+back. A grid of 192 lights shows every node of the Part 5 cluster as
+the controller sees the node, and five presets each replay one day of
+trouble on AWS.</p>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;preset=calm&amp;seed=CALM-DAY-1104&amp;speed=600"><img alt="The Run and Node Lights panels at 12:30 on the calm day, with 27 of the 192 nodes running jobs and the rest powered down." src="/images/ghost-cluster-calm-day.png"></a></p>
+<h1 id="the-simulated-cluster">The Simulated Cluster</h1>
+<p>The cluster is the layout from <a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html#partitions-and-node-pools">Part 5, Partitions and Node
+Pools</a>:
+three partitions and five node pools, with one EC2 instance type per
+pool.</p>
+<ul>
+<li><strong>batch:</strong> 64 batch-small nodes (m7i.xlarge), 64 batch-medium nodes (m7i.4xlarge), and 32 batch-large nodes (m7i.8xlarge), all spot</li>
+<li><strong>highmem:</strong> 16 nodes (r7i.8xlarge, spot)</li>
+<li><strong>ondemand:</strong> 16 nodes (m7i.4xlarge, on-demand)</li>
+</ul>
+<p>The simulator models three parts of the cluster:</p>
+<ul>
+<li><strong>slurmctld:</strong> power saving with ResumeTimeout, <code>SuspendTime</code>, and <code>SuspendTimeout</code> (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#power-saving">Part 1, Power Saving</a>), and a scheduler that starts jobs in submit order within each partition and gives each batch job the lowest-<code>Weight</code> nodes with enough free CPUs. The scheduler leaves out backfill and memory.</li>
+<li><strong>Controller scripts:</strong> slurm_resume.sh and slurm_suspend.sh, which call slurm_scaling.py once per node name; slurm_scaling.py, with boto3 retries and the fallback from spot to on-demand; and slurm_reaper.py, run every 20 minutes, all from <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a>.</li>
+<li><strong>EC2:</strong> a <code>run_instances</code> call starts a boot of eight steps: EC2 pending, the operating system boot, and the six worker user data steps of <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html#worker-user-data">Part 3, Worker User Data</a>, which include mounting the filesystems of <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html#mounts-on-each-machine">Part 2, Mounts on Each Machine</a>. Each step takes a random time. A set share of boots hangs in a user data step, a set share of API attempts gets throttled, spot requests fail at a set rate with <code>InsufficientInstanceCapacity</code>, and running spot instances disappear at a set rate.</li>
+</ul>
+<p>The six lights are the node states that the sinfo command shows, from
+the state diagram in <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#the-lifecycle-of-a-job">Part 1, The Lifecycle of a
+Job</a>: Offline
+is powered down (<code>idle~</code>), Initializing is powering up (<code>#</code>),
+Terminating is powering down (<code>%</code>), Idle and Running are up without and
+with a job, and Error is DOWN. A light shows what slurmctld believes,
+so a node whose spot instance is gone stays green until slurmctld
+stops hearing from the node's slurmd.</p>
+<p>The page has six bays, switched with the number keys 1 to 6: the run and
+the node lights, the EC2 settings, the Slurm settings, the workload, the
+readouts, and the controller scripts with their logs. Each setting in the
+EC2, Slurm, and workload bays shows a prediction computed from the
+settings alone beside the value measured in the run. The scaling and
+reaper log lines in the logs bay are the print statements of the Part 4
+scripts, and the slurmctld log lines use a Slurm-like format made up
+for the page.</p>
+<p>The simulation is a discrete-event simulation: the clock jumps from one
+event to the next, and every random draw comes from a generator seeded
+with a name such as <code>CALM-DAY-1104</code>. A preset and a seed replay the same
+day every time. The page's address holds the bay, the preset, the seed,
+the speed, and every changed setting, so each link below opens the run
+in the screenshots. The clock starts at midnight on 2024-11-04 with every
+node powered down, and at speed 600 a simulated day takes 2.4 minutes.</p>
+<h1 id="calm-day">Calm Day</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;preset=calm&amp;seed=CALM-DAY-1104&amp;speed=600">Calm day preset</a></p>
+<p>On average, twenty batch jobs, two highmem jobs, and one ondemand job
+arrive each hour. A job that needs a powered-down node waits for a boot,
+about five minutes, and later jobs land on nodes still idle from earlier
+jobs. One boot in a hundred hangs, and AWS takes back running spot
+instances at 0.02 per instance-hour, so a few nodes go DOWN during the
+day, and the reaper hands each DOWN node back to Slurm within 20
+minutes.</p>
+<p>The calm day is the day that <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#the-problem">Part 1, The
+Problem</a> describes. The
+node states chart never shows more than 37 of the 192 nodes outside
+Offline, and AWS bills only for the instances behind those nodes. At
+midnight at the end of the day, the readouts bay shows 562 jobs
+submitted and 544 finished, on 481.2 instance-hours:</p>
+<p><img alt="The Readouts bay at the end of the calm day: node states over time, throughput, and 481.2 instance-hours split by use." src="/images/ghost-cluster-calm-day-readouts.png"></p>
+<ul>
+<li>Running jobs took 396.9 hours, 82 percent of the instance-hours.</li>
+<li>Booting took 31.6 hours, 7 percent of the instance-hours.</li>
+<li>Idling and suspending took 51.9 hours, 11 percent of the instance-hours.</li>
+<li>Stranded instances behind DOWN or powered-down nodes ran for 0.8 hours.</li>
+</ul>
+<p>Most of the idle hours come from <code>SuspendTime=300</code>: the day has 451
+suspends, and each suspend follows 300 seconds of idling, which adds up
+to 37.6 of the 51.9 idle hours. A shorter <code>SuspendTime</code> saves money
+between jobs, and a longer <code>SuspendTime</code> saves boot time when jobs
+arrive in waves (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#timeouts">Part 1,
+Timeouts</a>). The <code>SuspendTime</code> slider in the
+Slurm bay shows the tradeoff on this day:</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;preset=calm&amp;seed=CALM-DAY-1104&amp;speed=600&amp;suspendTime=60">SuspendTime=60</a>: 443.4 instance-hours, 16.8 of them idle, and 585 boots</li>
+<li>SuspendTime=300, the Part 1 value: 481.2 instance-hours, 51.9 of them idle, and 483 boots</li>
+<li><a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;preset=calm&amp;seed=CALM-DAY-1104&amp;speed=600&amp;suspendTime=1800">SuspendTime=1800</a>: 614.8 instance-hours, 202.0 of them idle, and 278 boots</li>
+</ul>
+<h1 id="spot-capacity-crunch">Spot Capacity Crunch</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=scripts&amp;preset=crunch&amp;seed=SPOT-CRUNCH-0412&amp;speed=600">Spot capacity crunch preset</a></p>
+<p>Spot instances are spare EC2 capacity sold at a discount, which AWS can
+take back with two minutes' warning (<a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html#spot-and-on-demand-partitions">Part 5, Spot and On-Demand
+Partitions</a>).
+In this preset, seven spot <code>run_instances</code> calls in ten fail with
+<code>InsufficientInstanceCapacity</code>, AWS takes back running spot instances at
+0.4 per instance-hour, for a mean spot lifetime of 2.5 hours, and batch
+arrivals rise to 30 an hour.</p>
+<p>slurm_scaling.py retries each failed spot call as on-demand, following
+the flowchart in <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-scaling-script">Part 4, The Scaling
+Script</a>. The
+scaling log in the logs bay shows the fallback in the lines the Part 4
+script prints:</p>
+<p><img alt="The Controller Logs panel at 08:59 on the spot capacity crunch day, with batch nodes falling back from spot to on-demand." src="/images/ghost-cluster-spot-crunch-logs.png"></p>
+<p>Over the day, 481 of 695 spot requests fall back to on-demand, and 482.7
+of the day's 702.2 instance-hours, 69 percent, run at full price on
+nodes meant for spot.</p>
+<p>The cluster's scripts ignore the two-minute warning. A worker whose spot
+instance disappears goes silent, and slurmctld waits <code>SlurmdTimeout</code>
+(the slurm.conf setting for how long slurmctld waits to hear from a
+slurmd, 300 seconds in the simulation), then sets the node DOWN and
+requeues the node's jobs, which start over from the beginning. The
+reaper hands the DOWN node back to Slurm at its next run (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-reaper">Part 4, The
+Reaper</a>).</p>
+<p>An on-demand instance is never taken back, so the fallback also shields
+jobs from the reclaim rate. <a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;preset=crunch&amp;seed=SPOT-CRUNCH-0412&amp;speed=600&amp;icePct=0">Setting spot capacity failures to 0
+percent</a>
+puts every batch and highmem node on spot, and the same 782 jobs see 404
+reclaims in place of 52 and 483 requeues in place of 66. Every requeued
+job starts over, so the jobs take 930.4 hours of running time in place
+of 576.1, and the day's total climbs to 1,112.9 instance-hours. At
+midnight, the mean wait for jobs started in the last hour is 17.9
+minutes, against 6.8 minutes with the crunch.</p>
+<h1 id="slow-boots-and-a-short-resumetimeout">Slow Boots and a Short ResumeTimeout</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;preset=slowboot&amp;seed=SLOW-BOOT-0900&amp;speed=600">Slow boots, short ResumeTimeout preset</a></p>
+<p>ResumeTimeout is the time a resumed node has to register with
+slurmctld, and Part 1 sets ResumeTimeout=900, 15 minutes. In this
+preset, boots average seven minutes and ResumeTimeout is 480 seconds.
+The Slurm bay draws the day's boot times against the deadline:</p>
+<p><img alt="Boot times against a 480-second ResumeTimeout on the slow boots day, with 19.2 percent of resumes ending DOWN." src="/images/ghost-cluster-slow-boots.png"></p>
+<p>The predicted boot time has a mean of 420 seconds and a 99th percentile
+of 616 seconds, so the 480-second deadline cuts through the middle of
+the spread. The prediction from the settings is that 19.5 percent of
+resumes end DOWN: 18.7 percent from slow boots, 1.0 percent from hung
+boots, and none from failed scripts. The run measures 19.2 percent.</p>
+<p>A node that misses the deadline goes DOWN, and slurmctld requeues the
+node's job onto another powered-down node, which starts another
+seven-minute boot. The late instance keeps booting, and in this
+simulation slurmctld keeps the node DOWN when the instance's slurmd
+registers, so the instance runs stranded until the reaper's next run. By
+midnight the reaper has handed back 121 nodes, after 9.6 minutes DOWN on
+average (the prediction is 10 minutes, half the 20-minute cron interval),
+and stranded instances have run for 18.2 hours, against 0.8 hours on the
+calm day.</p>
+<p>A ResumeTimeout that is too short turns every slow boot into a down
+node for the reaper to clean up (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#timeouts">Part 1,
+Timeouts</a>). <a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;preset=slowboot&amp;seed=SLOW-BOOT-0900&amp;speed=600&amp;resumeTimeout=900">Moving the slider back to 900
+seconds</a>
+leaves 4 resume timeouts in 495 resumes and 0.4 stranded hours.
+Shorter boots also cut the resume timeouts. The worker machine image
+from <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html#machine-image">Part 3, Machine
+Image</a> comes with
+Slurm and the job software already installed, so a new worker registers
+within a few minutes of <code>run_instances</code>.</p>
+<h1 id="flaky-user-data">Flaky User Data</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;preset=flaky&amp;seed=FLAKY-BOOT-2187&amp;speed=600">Flaky user data preset</a></p>
+<p>The worker user data is the script that runs on each new worker at first
+boot and joins the instance to the cluster in six steps (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html#worker-user-data">Part 3, Worker
+User Data</a>). In this
+preset, one boot in five stalls in one of the six steps. EC2 reports the
+instance running, slurm_scaling.log shows the <code>started</code> line, and no log
+line marks the stall. The node sits in Initializing until
+ResumeTimeout runs out, goes DOWN, and the hung instance keeps running
+until the reaper hands the node back and slurm_suspend.sh terminates the
+instance.</p>
+<p>Clicking a light opens the node's history in the Node History panel. At
+12:15, batch-small012 is on its third hung boot in a row:</p>
+<p><img alt="Fault counts and the node history of batch-small012 at 12:15, on its third hung boot in a row." src="/images/ghost-cluster-flaky-user-data.png"></p>
+<p>The node's second hung instance, started at 11:05, stalled in the
+slurm.conf step. slurmctld set the node DOWN at 11:20 when
+ResumeTimeout ran out, the reaper's 11:40 run handed the node back
+with <code>State=POWER_DOWN_FORCE</code>, and the node was powered down by 11:41.
+A job resumed the node at 12:00, and the third instance stalled in the
+last step, which starts slurmd and runs scontrol update.</p>
+<p>Nothing reports a failed resume back to slurmctld, so every failure ends
+up on the ResumeTimeout path (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#resume-and-suspend-scripts">Part 4, Resume and Suspend
+Scripts</a>).
+Over the day, the
+preset has 116 resume timeouts and 18.6 stranded instance-hours. A hung
+boot holds an instance for the 15 minutes of ResumeTimeout, then until
+the reaper's next run, and the reaper interval in the Slurm bay sets the
+second wait (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-reaper">Part 4, The
+Reaper</a>):</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;preset=flaky&amp;seed=FLAKY-BOOT-2187&amp;speed=600&amp;reaperMin=5">Every 5 minutes</a>: 2.4 minutes DOWN on average and 4.5 stranded hours</li>
+<li>Every 20 minutes, the Part 4 cron line: 9.5 minutes DOWN on average and 18.6 stranded hours</li>
+<li><a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;preset=flaky&amp;seed=FLAKY-BOOT-2187&amp;speed=600&amp;reaperMin=60">Every 60 minutes</a>: 31.4 minutes DOWN on average and 58.8 stranded hours</li>
+</ul>
+<h1 id="job-burst-after-a-quiet-night">Job Burst After a Quiet Night</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;preset=burst&amp;seed=QUIET-NIGHT-0700&amp;speed=60">Job burst after a quiet night preset</a></p>
+<p>About one job an hour arrives overnight, so by morning every node is
+powered down. At 07:00 a user submits 160 four-CPU batch jobs, and EC2
+throttles half of all API attempts. The preset opens at 06:55, with the
+night already simulated. slurmctld runs slurm_resume.sh once, with the
+names of 88 powered-down nodes in one hostlist, and slurm_resume.sh
+calls slurm_scaling.py for the names one after another (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#resume-and-suspend-scripts">Part 4, Resume
+and Suspend
+Scripts</a>).
+At 07:05 the scripts bay shows 58 names still waiting:</p>
+<p><img alt="The controller scripts mimic diagram at 07:05 on the job burst day, with 58 node names waiting for slurm_scaling.py." src="/images/ghost-cluster-job-burst-scripts.png"></p>
+<p>slurm_scaling.py makes three EC2 calls per name: two
+<code>describe_instances</code> calls and one <code>run_instances</code> call. boto3, the AWS
+SDK (software development kit) for Python, retries a throttled attempt
+after a random backoff and gives up after the fifth throttled attempt,
+the <code>max_attempts</code> setting in <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-scaling-script">Part 4, The Scaling
+Script</a>. The EC2
+bay predicts the cost of a 50 percent throttle rate:</p>
+<p><img alt="Predicted seconds per node name against the API throttle rate, set at 50 percent on the job burst day." src="/images/ghost-cluster-job-burst-throttling.png"></p>
+<p>Each name takes 7.68 seconds by the prediction and 7.49 seconds in the
+run, so 88 names take about 11.3 minutes. One name in eleven (9.09
+percent) fails outright when one of the name's three calls runs out of
+attempts, and the failed name starts no instance.</p>
+<p>ResumeTimeout counts from the resume request, so the names at the end
+of the hostlist spend 11 of their 15 minutes waiting for
+slurm_scaling.py to reach them, which leaves about four minutes for a
+five-minute boot. At 07:15, 900 seconds after the request, 23 nodes go
+DOWN together:</p>
+<p><img alt="The Node Lights panel at 07:16 on the job burst day, with 23 nodes DOWN after ResumeTimeout." src="/images/ghost-cluster-job-burst-lights.png"></p>
+<p>Eleven of the 23 DOWN nodes are names whose slurm_scaling.py gave up
+and started no instance, scattered through batch-small. The other
+twelve, eleven of them in batch-medium, come from the end of the
+hostlist and had not registered by 07:15. The reaper's 07:20 run hands
+all 23 nodes back to Slurm, and the waiting jobs start on other nodes.
+The readouts bay at 08:00 shows a mean wait of 15.3 minutes for the jobs
+that started in the last hour. <a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;preset=burst&amp;seed=QUIET-NIGHT-0700&amp;speed=60&amp;apiPct=2">With the throttle rate at 2
+percent</a>,
+the calm day's rate, the same burst loses no nodes to ResumeTimeout,
+and the mean wait at 08:00 drops to 6.6 minutes.</p>
+<h1 id="code">Code</h1>
+<p>The code is at
+<a href="https://github.com/charlesreid1/ghost-cluster">github.com/charlesreid1/ghost-cluster</a>,
+under the MIT license. The page is plain JavaScript with no build step,
+and the page makes no network requests, because the fonts are embedded
+in the stylesheet.</p>
+<ul>
+<li><strong>sim.js:</strong> the discrete-event simulation of slurmctld, the four controller scripts, and EC2</li>
+<li><strong>cluster.js:</strong> the Part 5 node pools and partitions, the workload, the boot steps, the settings, and the five presets</li>
+<li><strong>predict.js:</strong> the predictions computed from the settings alone</li>
+<li><strong>app.js:</strong> the six bays around one simulation</li>
+</ul>
+<p>The tests run in Node with <code>node test/test.js</code> and check determinism (a
+preset and a seed give the same event log twice), the node state
+machine, the spot fallback and retries of slurm_scaling.py, and each
+reaper rule of Part 4.</p>
+<h1 id="references">References</h1>
+<ul>
+<li><a href="https://charlesreid1.github.io/ghost-cluster/">Ghost Cluster</a></li>
+<li><a href="https://slurm.schedmd.com/power_save.html">Slurm Power Saving Guide</a></li>
+<li><a href="https://slurm.schedmd.com/slurm.conf.html">slurm.conf man page</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-spot-instances.html">EC2 spot instances</a></li>
+<li><a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">boto3 retries</a></li>
+</ul></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/javascript.html">javascript</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+  	            	</article>
+  	            	<article>
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
                 Advent of Code 2026: Day 3: Stones
             </b></h1>
         
@@ -643,229 +977,6 @@ solutions.</p></div>
 
 <div class="v200"></div>
   	            	</article>
-  	            	<article>
-<header>
-<div class="row">
-
-
-    <div class="col-md-12">
-        <div class="headtext" style="text-align: center;">
-            <h1><b>
-                Advent of Code 2026: Day 1: Stones
-            </b></h1>
-        
-            <p class="lead">
-                Posted 
-                <time datetime="2026-12-09T23:45:00-08:00" pubdate>Wednesday 12/09/2026</time>
-                in 
-                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
-                </p>
-            <p>
-            <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/advent-of-code-2026-day-1-stones.html">permalink</a>
-            </span>
-            </p>
-        </div>
-
-    </div>
-
-</div>
-</header>
-
-
-<div class="v50"></div>
-
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="entry-content"><p><a href="https://github.com/zphixon/stones">Stones</a> is an esoteric programming
-language in which every command slides a colored stone across a 12 by 6
-board. The color, direction, and distance of the slide decide what the
-command does. Here is the number 200:</p>
-<div class="highlight"><pre><span></span><code>red down two red down two yellow up red up three yellow up
-</code></pre></div>
-
-<p><code>red down two</code> pushes a 5, <code>red up three</code> pushes an 8, and <code>yellow up</code>
-multiplies, so the line computes 5 x 5 x 8.</p>
-<p>My <a href="https://github.com/charlesreid1/aoc26/blob/main/Day-01/Stones/solution.stn">Day 1 solution</a>
-for Advent of Code 2026 is written in Stones. The
-<a href="https://charlesreid1.github.io/aoc26/day1/index.html#tape=part1&amp;f=0&amp;speed=200">Day 1 viewer</a>
-plays the program back one command at a time, on the problem's example or
-on a larger list of 260 IDs, and shows the board, the circle of counters,
-the stack, and the input as the program runs.</p>
-<p><a href="https://charlesreid1.github.io/aoc26/day1/index.html#tape=part1&amp;f=0&amp;speed=200"><img alt="Screenshot of the Day 1 Stones viewer counting the larger input, showing the tape deck, the board, the circle of counters, the command panel, the stack, and the input" src="images/aoc26-day1-stones-viewer.png"></a></p>
-<h2 id="the-problem">The Problem</h2>
-<p><a href="https://adventofcode.com/2026/day/1">Day 1</a> hands you a long list of ID
-numbers and asks for the product of the three most common IDs. In the
-example list of 21 IDs, 57 appears six times, 43 appears five times, and
-76 appears four times, so the answer is 57 x 43 x 76 = 186276.</p>
-<p>In Python, a <code>Counter</code> from the <code>collections</code> module does the counting:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">collections</span> <span class="kn">import</span> <span class="n">Counter</span>
-<span class="n">ids</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">line</span><span class="p">)</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;input&quot;</span><span class="p">)]</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">Counter</span><span class="p">(</span><span class="n">ids</span><span class="p">)</span><span class="o">.</span><span class="n">most_common</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
-</code></pre></div>
-
-<p>On the example, the script prints <code>[(57, 6), (43, 5), (76, 4)]</code>, each ID
-paired with its count. Stones has no dictionaries, no named variables, and
-no constant bigger than 9.</p>
-<h2 id="the-six-stones">The Six Stones</h2>
-<p>A Stones program starts with the six stones in fixed cells, shown here in
-the field panel of the Day 1 viewer before the first command runs:</p>
-<p><img alt="The Day 1 viewer before the first command, with blue, orange, red, green, yellow, and purple in their starting cells on the 12 by 6 field" src="images/aoc26-day1-viewer-start.png"></p>
-<p>Each color has a job:</p>
-<ul>
-<li><strong>Red</strong> pushes a constant: a digit from 0 to 9, true, or false.</li>
-<li><strong>Orange</strong> handles arrays and comparisons.</li>
-<li><strong>Yellow</strong> does arithmetic. Up multiplies, down adds, left subtracts,
-  and right divides.</li>
-<li><strong>Green</strong> works on the stack. Up rolls (buries the top value at a given
-  depth), down duplicates, left drops, and right is a logical not.</li>
-<li><strong>Blue</strong> reads input and prints output.</li>
-<li><strong>Purple</strong> runs the control flow: <code>if</code>, <code>else</code>, <code>while</code>, and the end of a
-  block.</li>
-</ul>
-<p>The grid is periodic, meaning a stone that slides off one edge of the board
-comes back on the opposite side.</p>
-<h2 id="collisions">Collisions</h2>
-<p>Two stones cannot share a cell. Each color has a weight, and from lightest
-to heaviest the order is red, orange, yellow, green, blue, purple. When a
-stone moves into a lighter stone, the lighter stone gets shoved along and
-runs its own command first. When a stone moves into a heavier stone, the
-move stops short, and the command is shortened or lost.</p>
-<p>Take three commands, starting from the opening position:</p>
-<div class="highlight"><pre><span></span><code>red right two
-red down one
-yellow up
-</code></pre></div>
-
-<p>On paper, the program pushes 7, pushes 1, and multiplies to get 7. But the
-first two commands park red directly above yellow. <code>yellow up</code> shoves red
-up one cell, which pushes a 0, and then yellow multiplies 1 by 0. The
-stack ends up holding 7 and 0.</p>
-<p>The effect of a command depends on where the other stones are sitting, and
-their positions depend on every command that has already run, including
-which branches the program took and how many times each loop went around.</p>
-<h2 id="lanes">Lanes</h2>
-<p>The Day 1 program avoids collisions by giving each stone its own lane.
-Inside a loop, red, orange, green, and blue only move up and down, so each
-of the four stays in its own column and never meets another stone,
-whichever branches run.</p>
-<p>Lanes have a price. Red's vertical moves push only 0, 1, 4, 5, 8, and 9,
-so the program builds a 2 as 1 + 1. Subtraction and division move yellow
-sideways, so the program pairs each subtraction with a division, and
-yellow steps one column over and one column back.</p>
-<p>Purple is the hardest stone to keep in place, because <code>while</code> and the end
-of a loop are sideways moves. Each trip back to the top of a loop carries
-purple one column east, and a loop with 200 passes would drag purple
-through every other stone's lane. The program cancels the drift with a
-second loop, placed inside the first loop, that never runs:</p>
-<div class="highlight"><pre><span></span><code>red up one red down one orange up two purple left purple right orange up one
-</code></pre></div>
-
-<p>In C, that line would be <code>while (0 == 1) {}</code>. The <code>while</code> moves purple one
-column west, the condition is false, and the program skips the empty body.
-A false <code>while</code> in Stones also skips the first command after the loop, so
-the <code>orange up one</code> at the end is there to be skipped.</p>
-<p>The viewer's field panel marks every cell each stone has visited. Partway
-through the loop that builds the circle of counters, purple's trail fills
-columns 8 and 9:</p>
-<p><img alt="The field panel partway through the loop that builds the circle of counters, with purple's trail in columns 8 and 9, red's in column 2, orange's in column 1, and green's in column 11" src="images/aoc26-day1-viewer-trails.png"></p>
-<p>Purple started in column 10, and the loop's <code>while</code> moved purple west to
-column 9. On every pass, the nudge steps purple west to column 8, and the
-end of the loop steps purple back east to column 9. The <code>if</code> and <code>else</code>
-commands move purple up and down, so purple's trail covers every row of
-both columns. The other trails stay in their lanes: red in column 2, orange
-in column 1, and green in column 11.</p>
-<p>When the loop finishes, purple sits in column 9, one column west of where
-the loop started. The program follows the loop with an empty loop that goes
-around twice with no nudge, which moves purple one column east, back to
-column 10. Every loop in the program has to leave purple in a column the
-program can predict, so that purple never drifts into another stone's lane.</p>
-<h2 id="program-phases">Program Phases</h2>
-<p>The Day 1 program has 1,039 commands. On the viewer's larger input of 260
-IDs, the run executes 896,945 commands in five phases: setup, building the
-circle of counters, counting the IDs, ranking the counts, and printing the
-answer. The viewer's tape deck draws the whole run as one strip and the
-commands near the playhead as a second strip, with one block per command in
-the color of the stone that moved. For the command under the playhead, the
-command panel shows the stone instruction, the job of that stone, the
-phase, what the command computed, the comment on its source line, and the
-command that runs next:</p>
-<p><img alt="The Day 1 viewer at step 787,532 of 896,945 on the larger input, in the rank phase, where green up buries the top value 2 deep and the next command is red down one" src="images/aoc26-day1-viewer-rank.png"></p>
-<p>At step 787,532 of the run, the playhead sits on <code>green up</code>, command 900 of
-the program's 1,039, in the phase that ranks the counts. <code>green up</code> is a
-roll, and here the roll buries the top value of the stack 2 deep. The
-comment on source line 188 is "is the top bigger?", and the next command,
-<code>red down one</code>, pushes a 1. In the stack panel, A, B, and C are the three
-most common IDs found so far, each stored together with its count.</p>
-<h2 id="counters-in-a-circle">Counters in a Circle</h2>
-<p>The program keeps a counter for every ID from 0 to 999, and the counters
-sit on the stack in a circle. To count an ID, the program spins the circle
-until that ID's counter reaches the top, then adds 1. Each spin takes the
-top counter and buries it at the bottom of the circle with <code>green up</code>.</p>
-<p>A roll copies every value it passes, so a smaller circle spins faster. The
-program packs five 12-bit counters into each 64-bit integer, which shrinks
-the circle from 1000 values to 200. Packing cut the run on my input from
-6.6 seconds to 0.44 seconds.</p>
-<p>Here is one spin, with the comments moved above the code:</p>
-<div class="highlight"><pre><span></span><code>word to top
-red down one green down yellow down green up red down one green down yellow down green up
-
-bury it under the ring
-red down two red down three yellow down green down yellow up red down two yellow down green up
-
-t += 1
-red down one yellow down
-</code></pre></div>
-
-<p>The burial depth is 201: the other 199 values in the circle, plus two
-bookkeeping values that ride on top. The program computes 201 as
-(5 + 9)<sup>2</sup> + 5.</p>
-<p>Comments need no special syntax, because the interpreter ignores any word
-that is not a Stones keyword. A comment that contains "one" or "up" runs as
-code.</p>
-<p>Once every ID is counted, a final pass unpacks each counter and combines it
-with its ID as count x 1024 + ID, so a single comparison ranks two IDs by
-count. The program keeps the three largest values, recovers each ID as the
-remainder mod 1024, and prints the product.</p>
-<p>A Python script,
-<a href="https://github.com/charlesreid1/aoc26/blob/main/Day-01/Stones/gen.py"><code>gen.py</code></a>,
-writes the Stones code from a library of macros, and refuses to write a
-program in which a stone strays from its lane. The rest of the tricks are in
-<a href="https://github.com/charlesreid1/aoc26/blob/main/stones/stones_patterns.md"><code>stones_patterns.md</code></a>,
-and there is a
-<a href="https://github.com/charlesreid1/aoc26/blob/main/Day-01/Stones/solution_comments.stn">commented version</a>
-of the solution.</p></div>
-
-    </div>
-</div>
-
-<div class="v20"></div>
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="tags">
-            <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/advent-of-code.html">advent of code</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/esoteric-languages.html">esoteric languages</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/stones.html">stones</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/python.html">python</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/programming.html">programming</a>
-                    &nbsp;&nbsp;
-        </div>
-
-    </div>
-</div>
-
-
-<div class="v200"></div>
-  	            	</article>
 
 <div class="row">
     <div class="col-md-4 col-centered" style="text-align: center;">
@@ -895,6 +1006,9 @@ of the solution.</p></div>
 
             <h2>December 2026</h2>
 
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/ghost-cluster-a-slurm-on-aws-simulator.html">Ghost Cluster: A Slurm on AWS Simulator</a>
+            </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/advent-of-code-2026-day-3-stones.html">Advent of Code 2026: Day 3: Stones</a>
             </p>

@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+        <title>charlesreid1</title>
+        <meta charset="utf-8" />
+
+        <!--
+        CSS styles
+        -->
+        <link href="https://charlesreid1.github.io/theme/css/bootstrap.css"       rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/slate.css"              rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/font-awesome.css"       rel="stylesheet" type="text/css"/>
+        <link href="https://charlesreid1.github.io/theme/css/pygment-solarized.css"  rel="stylesheet" type="text/css"/>
+
+        <!--
+        my CSS styles
+        -->
+        <link href="https://charlesreid1.github.io/theme/css/main.css"            rel="stylesheet" type="text/css">
+        <link href="https://charlesreid1.github.io/theme/css/dox.css"             rel="stylesheet" type="text/css">
+
+
+        <!--
+        include Angular first
+        -->
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/angular-1.3.15.js"></script>
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/skrollr-0.6.29.js"></script>
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/d3-3.5.5.js"></script>
+
+        <!--
+        this seems like a bad idea.
+        but if I don't put jquery first, I get errors about unrecognized $s.
+        -->
+        <script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+
+</head>
+<body id="index">
+<nav class="navbar navbar-default">
+    <div class="container-fluid">
+        <div class="navbar-header">
+            <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#myNavbar">
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span> 
+            </button>
+            <a href="https://charlesreid1.github.io" class="navbar-brand">charlesreid1.github.io</a>
+        </div>
+        <div>
+            <div class="collapse navbar-collapse" id="myNavbar">
+                <ul class="nav navbar-nav">
+
+                    <li>
+                        <a href="https://charlesreid1.com/wiki">Wiki</a>
+                    </li>
+                    <li>
+                        <a href="https://git.charlesreid1.com/explore">Git</a>
+                    </li>
+                    <li>
+                        <a href="http://spotify.charlesreid1.com">Music</a>
+                    </li>
+                    <li>
+                        <a href="https://charlesreid1.com/life">Life</a>
+                    </li>
+                    <li>
+                        <a href="https://charlesreid1.github.io">Blog</a>
+                    </li>
+
+                </ul>
+            </div>
+        </div>
+    </div>
+</nav>
+
+
+
+<div class="container">
+
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
+                Ghost Cluster: A Slurm on AWS Simulator
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2026-12-26T12:00:00-08:00" pubdate>Saturday 12/26/2026</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/ghost-cluster-a-slurm-on-aws-simulator.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#the-simulated-cluster">The Simulated Cluster</a></li>
+<li><a href="#calm-day">Calm Day</a></li>
+<li><a href="#spot-capacity-crunch">Spot Capacity Crunch</a></li>
+<li><a href="#slow-boots-and-a-short-resumetimeout">Slow Boots and a Short ResumeTimeout</a></li>
+<li><a href="#flaky-user-data">Flaky User Data</a></li>
+<li><a href="#job-burst-after-a-quiet-night">Job Burst After a Quiet Night</a></li>
+<li><a href="#code">Code</a></li>
+<li><a href="#references">References</a></li>
+</ul>
+</div>
+<h1 id="summary">Summary</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/">Ghost Cluster</a> is a web
+page that simulates the <a href="https://slurm.schedmd.com/">Slurm</a> cluster from
+the five-part Slurm on AWS series, where the worker nodes are EC2
+(Amazon's virtual machine service) instances that get created when jobs
+need them and terminated when the jobs are done:</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html">Part 1</a> - how Slurm is made to think it lives in a data center</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html">Part 2</a> - storage: the login node, the shared filesystem, the scratch filesystem, and S3</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html">Part 3</a> - starting up the controller and the workers, the machine image, and instance types for many partitions</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a> - the scripts that glue Slurm to the EC2 API</li>
+<li><a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html">Part 5</a> - the cluster itself: partitions, instance types, and node pools</li>
+</ul>
+<p>The simulator runs the Slurm controller daemon, slurmctld, with power
+saving turned on, the four controller scripts from Part 4, and an EC2
+that boots instances slowly, throttles API (application programming
+interface) calls, runs out of spot capacity, and takes spot instances
+back. A grid of 192 lights shows every node of the Part 5 cluster as
+the controller sees the node, and five presets each replay one day of
+trouble on AWS.</p>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;preset=calm&amp;seed=CALM-DAY-1104&amp;speed=600"><img alt="The Run and Node Lights panels at 12:30 on the calm day, with 27 of the 192 nodes running jobs and the rest powered down." src="/images/ghost-cluster-calm-day.png"></a></p>
+<h1 id="the-simulated-cluster">The Simulated Cluster</h1>
+<p>The cluster is the layout from <a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html#partitions-and-node-pools">Part 5, Partitions and Node
+Pools</a>:
+three partitions and five node pools, with one EC2 instance type per
+pool.</p>
+<ul>
+<li><strong>batch:</strong> 64 batch-small nodes (m7i.xlarge), 64 batch-medium nodes (m7i.4xlarge), and 32 batch-large nodes (m7i.8xlarge), all spot</li>
+<li><strong>highmem:</strong> 16 nodes (r7i.8xlarge, spot)</li>
+<li><strong>ondemand:</strong> 16 nodes (m7i.4xlarge, on-demand)</li>
+</ul>
+<p>The simulator models three parts of the cluster:</p>
+<ul>
+<li><strong>slurmctld:</strong> power saving with ResumeTimeout, <code>SuspendTime</code>, and <code>SuspendTimeout</code> (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#power-saving">Part 1, Power Saving</a>), and a scheduler that starts jobs in submit order within each partition and gives each batch job the lowest-<code>Weight</code> nodes with enough free CPUs. The scheduler leaves out backfill and memory.</li>
+<li><strong>Controller scripts:</strong> slurm_resume.sh and slurm_suspend.sh, which call slurm_scaling.py once per node name; slurm_scaling.py, with boto3 retries and the fallback from spot to on-demand; and slurm_reaper.py, run every 20 minutes, all from <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html">Part 4</a>.</li>
+<li><strong>EC2:</strong> a <code>run_instances</code> call starts a boot of eight steps: EC2 pending, the operating system boot, and the six worker user data steps of <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html#worker-user-data">Part 3, Worker User Data</a>, which include mounting the filesystems of <a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html#mounts-on-each-machine">Part 2, Mounts on Each Machine</a>. Each step takes a random time. A set share of boots hangs in a user data step, a set share of API attempts gets throttled, spot requests fail at a set rate with <code>InsufficientInstanceCapacity</code>, and running spot instances disappear at a set rate.</li>
+</ul>
+<p>The six lights are the node states that the sinfo command shows, from
+the state diagram in <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#the-lifecycle-of-a-job">Part 1, The Lifecycle of a
+Job</a>: Offline
+is powered down (<code>idle~</code>), Initializing is powering up (<code>#</code>),
+Terminating is powering down (<code>%</code>), Idle and Running are up without and
+with a job, and Error is DOWN. A light shows what slurmctld believes,
+so a node whose spot instance is gone stays green until slurmctld
+stops hearing from the node's slurmd.</p>
+<p>The page has six bays, switched with the number keys 1 to 6: the run and
+the node lights, the EC2 settings, the Slurm settings, the workload, the
+readouts, and the controller scripts with their logs. Each setting in the
+EC2, Slurm, and workload bays shows a prediction computed from the
+settings alone beside the value measured in the run. The scaling and
+reaper log lines in the logs bay are the print statements of the Part 4
+scripts, and the slurmctld log lines use a Slurm-like format made up
+for the page.</p>
+<p>The simulation is a discrete-event simulation: the clock jumps from one
+event to the next, and every random draw comes from a generator seeded
+with a name such as <code>CALM-DAY-1104</code>. A preset and a seed replay the same
+day every time. The page's address holds the bay, the preset, the seed,
+the speed, and every changed setting, so each link below opens the run
+in the screenshots. The clock starts at midnight on 2024-11-04 with every
+node powered down, and at speed 600 a simulated day takes 2.4 minutes.</p>
+<h1 id="calm-day">Calm Day</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;preset=calm&amp;seed=CALM-DAY-1104&amp;speed=600">Calm day preset</a></p>
+<p>On average, twenty batch jobs, two highmem jobs, and one ondemand job
+arrive each hour. A job that needs a powered-down node waits for a boot,
+about five minutes, and later jobs land on nodes still idle from earlier
+jobs. One boot in a hundred hangs, and AWS takes back running spot
+instances at 0.02 per instance-hour, so a few nodes go DOWN during the
+day, and the reaper hands each DOWN node back to Slurm within 20
+minutes.</p>
+<p>The calm day is the day that <a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#the-problem">Part 1, The
+Problem</a> describes. The
+node states chart never shows more than 37 of the 192 nodes outside
+Offline, and AWS bills only for the instances behind those nodes. At
+midnight at the end of the day, the readouts bay shows 562 jobs
+submitted and 544 finished, on 481.2 instance-hours:</p>
+<p><img alt="The Readouts bay at the end of the calm day: node states over time, throughput, and 481.2 instance-hours split by use." src="/images/ghost-cluster-calm-day-readouts.png"></p>
+<ul>
+<li>Running jobs took 396.9 hours, 82 percent of the instance-hours.</li>
+<li>Booting took 31.6 hours, 7 percent of the instance-hours.</li>
+<li>Idling and suspending took 51.9 hours, 11 percent of the instance-hours.</li>
+<li>Stranded instances behind DOWN or powered-down nodes ran for 0.8 hours.</li>
+</ul>
+<p>Most of the idle hours come from <code>SuspendTime=300</code>: the day has 451
+suspends, and each suspend follows 300 seconds of idling, which adds up
+to 37.6 of the 51.9 idle hours. A shorter <code>SuspendTime</code> saves money
+between jobs, and a longer <code>SuspendTime</code> saves boot time when jobs
+arrive in waves (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#timeouts">Part 1,
+Timeouts</a>). The <code>SuspendTime</code> slider in the
+Slurm bay shows the tradeoff on this day:</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;preset=calm&amp;seed=CALM-DAY-1104&amp;speed=600&amp;suspendTime=60">SuspendTime=60</a>: 443.4 instance-hours, 16.8 of them idle, and 585 boots</li>
+<li>SuspendTime=300, the Part 1 value: 481.2 instance-hours, 51.9 of them idle, and 483 boots</li>
+<li><a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;preset=calm&amp;seed=CALM-DAY-1104&amp;speed=600&amp;suspendTime=1800">SuspendTime=1800</a>: 614.8 instance-hours, 202.0 of them idle, and 278 boots</li>
+</ul>
+<h1 id="spot-capacity-crunch">Spot Capacity Crunch</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=scripts&amp;preset=crunch&amp;seed=SPOT-CRUNCH-0412&amp;speed=600">Spot capacity crunch preset</a></p>
+<p>Spot instances are spare EC2 capacity sold at a discount, which AWS can
+take back with two minutes' warning (<a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html#spot-and-on-demand-partitions">Part 5, Spot and On-Demand
+Partitions</a>).
+In this preset, seven spot <code>run_instances</code> calls in ten fail with
+<code>InsufficientInstanceCapacity</code>, AWS takes back running spot instances at
+0.4 per instance-hour, for a mean spot lifetime of 2.5 hours, and batch
+arrivals rise to 30 an hour.</p>
+<p>slurm_scaling.py retries each failed spot call as on-demand, following
+the flowchart in <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-scaling-script">Part 4, The Scaling
+Script</a>. The
+scaling log in the logs bay shows the fallback in the lines the Part 4
+script prints:</p>
+<p><img alt="The Controller Logs panel at 08:59 on the spot capacity crunch day, with batch nodes falling back from spot to on-demand." src="/images/ghost-cluster-spot-crunch-logs.png"></p>
+<p>Over the day, 481 of 695 spot requests fall back to on-demand, and 482.7
+of the day's 702.2 instance-hours, 69 percent, run at full price on
+nodes meant for spot.</p>
+<p>The cluster's scripts ignore the two-minute warning. A worker whose spot
+instance disappears goes silent, and slurmctld waits <code>SlurmdTimeout</code>
+(the slurm.conf setting for how long slurmctld waits to hear from a
+slurmd, 300 seconds in the simulation), then sets the node DOWN and
+requeues the node's jobs, which start over from the beginning. The
+reaper hands the DOWN node back to Slurm at its next run (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-reaper">Part 4, The
+Reaper</a>).</p>
+<p>An on-demand instance is never taken back, so the fallback also shields
+jobs from the reclaim rate. <a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;preset=crunch&amp;seed=SPOT-CRUNCH-0412&amp;speed=600&amp;icePct=0">Setting spot capacity failures to 0
+percent</a>
+puts every batch and highmem node on spot, and the same 782 jobs see 404
+reclaims in place of 52 and 483 requeues in place of 66. Every requeued
+job starts over, so the jobs take 930.4 hours of running time in place
+of 576.1, and the day's total climbs to 1,112.9 instance-hours. At
+midnight, the mean wait for jobs started in the last hour is 17.9
+minutes, against 6.8 minutes with the crunch.</p>
+<h1 id="slow-boots-and-a-short-resumetimeout">Slow Boots and a Short ResumeTimeout</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;preset=slowboot&amp;seed=SLOW-BOOT-0900&amp;speed=600">Slow boots, short ResumeTimeout preset</a></p>
+<p>ResumeTimeout is the time a resumed node has to register with
+slurmctld, and Part 1 sets ResumeTimeout=900, 15 minutes. In this
+preset, boots average seven minutes and ResumeTimeout is 480 seconds.
+The Slurm bay draws the day's boot times against the deadline:</p>
+<p><img alt="Boot times against a 480-second ResumeTimeout on the slow boots day, with 19.2 percent of resumes ending DOWN." src="/images/ghost-cluster-slow-boots.png"></p>
+<p>The predicted boot time has a mean of 420 seconds and a 99th percentile
+of 616 seconds, so the 480-second deadline cuts through the middle of
+the spread. The prediction from the settings is that 19.5 percent of
+resumes end DOWN: 18.7 percent from slow boots, 1.0 percent from hung
+boots, and none from failed scripts. The run measures 19.2 percent.</p>
+<p>A node that misses the deadline goes DOWN, and slurmctld requeues the
+node's job onto another powered-down node, which starts another
+seven-minute boot. The late instance keeps booting, and in this
+simulation slurmctld keeps the node DOWN when the instance's slurmd
+registers, so the instance runs stranded until the reaper's next run. By
+midnight the reaper has handed back 121 nodes, after 9.6 minutes DOWN on
+average (the prediction is 10 minutes, half the 20-minute cron interval),
+and stranded instances have run for 18.2 hours, against 0.8 hours on the
+calm day.</p>
+<p>A ResumeTimeout that is too short turns every slow boot into a down
+node for the reaper to clean up (<a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#timeouts">Part 1,
+Timeouts</a>). <a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;preset=slowboot&amp;seed=SLOW-BOOT-0900&amp;speed=600&amp;resumeTimeout=900">Moving the slider back to 900
+seconds</a>
+leaves 4 resume timeouts in 495 resumes and 0.4 stranded hours.
+Shorter boots also cut the resume timeouts. The worker machine image
+from <a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html#machine-image">Part 3, Machine
+Image</a> comes with
+Slurm and the job software already installed, so a new worker registers
+within a few minutes of <code>run_instances</code>.</p>
+<h1 id="flaky-user-data">Flaky User Data</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;preset=flaky&amp;seed=FLAKY-BOOT-2187&amp;speed=600">Flaky user data preset</a></p>
+<p>The worker user data is the script that runs on each new worker at first
+boot and joins the instance to the cluster in six steps (<a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html#worker-user-data">Part 3, Worker
+User Data</a>). In this
+preset, one boot in five stalls in one of the six steps. EC2 reports the
+instance running, slurm_scaling.log shows the <code>started</code> line, and no log
+line marks the stall. The node sits in Initializing until
+ResumeTimeout runs out, goes DOWN, and the hung instance keeps running
+until the reaper hands the node back and slurm_suspend.sh terminates the
+instance.</p>
+<p>Clicking a light opens the node's history in the Node History panel. At
+12:15, batch-small012 is on its third hung boot in a row:</p>
+<p><img alt="Fault counts and the node history of batch-small012 at 12:15, on its third hung boot in a row." src="/images/ghost-cluster-flaky-user-data.png"></p>
+<p>The node's second hung instance, started at 11:05, stalled in the
+slurm.conf step. slurmctld set the node DOWN at 11:20 when
+ResumeTimeout ran out, the reaper's 11:40 run handed the node back
+with <code>State=POWER_DOWN_FORCE</code>, and the node was powered down by 11:41.
+A job resumed the node at 12:00, and the third instance stalled in the
+last step, which starts slurmd and runs scontrol update.</p>
+<p>Nothing reports a failed resume back to slurmctld, so every failure ends
+up on the ResumeTimeout path (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#resume-and-suspend-scripts">Part 4, Resume and Suspend
+Scripts</a>).
+Over the day, the
+preset has 116 resume timeouts and 18.6 stranded instance-hours. A hung
+boot holds an instance for the 15 minutes of ResumeTimeout, then until
+the reaper's next run, and the reaper interval in the Slurm bay sets the
+second wait (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-reaper">Part 4, The
+Reaper</a>):</p>
+<ul>
+<li><a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;preset=flaky&amp;seed=FLAKY-BOOT-2187&amp;speed=600&amp;reaperMin=5">Every 5 minutes</a>: 2.4 minutes DOWN on average and 4.5 stranded hours</li>
+<li>Every 20 minutes, the Part 4 cron line: 9.5 minutes DOWN on average and 18.6 stranded hours</li>
+<li><a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;preset=flaky&amp;seed=FLAKY-BOOT-2187&amp;speed=600&amp;reaperMin=60">Every 60 minutes</a>: 31.4 minutes DOWN on average and 58.8 stranded hours</li>
+</ul>
+<h1 id="job-burst-after-a-quiet-night">Job Burst After a Quiet Night</h1>
+<p><a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;preset=burst&amp;seed=QUIET-NIGHT-0700&amp;speed=60">Job burst after a quiet night preset</a></p>
+<p>About one job an hour arrives overnight, so by morning every node is
+powered down. At 07:00 a user submits 160 four-CPU batch jobs, and EC2
+throttles half of all API attempts. The preset opens at 06:55, with the
+night already simulated. slurmctld runs slurm_resume.sh once, with the
+names of 88 powered-down nodes in one hostlist, and slurm_resume.sh
+calls slurm_scaling.py for the names one after another (<a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#resume-and-suspend-scripts">Part 4, Resume
+and Suspend
+Scripts</a>).
+At 07:05 the scripts bay shows 58 names still waiting:</p>
+<p><img alt="The controller scripts mimic diagram at 07:05 on the job burst day, with 58 node names waiting for slurm_scaling.py." src="/images/ghost-cluster-job-burst-scripts.png"></p>
+<p>slurm_scaling.py makes three EC2 calls per name: two
+<code>describe_instances</code> calls and one <code>run_instances</code> call. boto3, the AWS
+SDK (software development kit) for Python, retries a throttled attempt
+after a random backoff and gives up after the fifth throttled attempt,
+the <code>max_attempts</code> setting in <a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-scaling-script">Part 4, The Scaling
+Script</a>. The EC2
+bay predicts the cost of a 50 percent throttle rate:</p>
+<p><img alt="Predicted seconds per node name against the API throttle rate, set at 50 percent on the job burst day." src="/images/ghost-cluster-job-burst-throttling.png"></p>
+<p>Each name takes 7.68 seconds by the prediction and 7.49 seconds in the
+run, so 88 names take about 11.3 minutes. One name in eleven (9.09
+percent) fails outright when one of the name's three calls runs out of
+attempts, and the failed name starts no instance.</p>
+<p>ResumeTimeout counts from the resume request, so the names at the end
+of the hostlist spend 11 of their 15 minutes waiting for
+slurm_scaling.py to reach them, which leaves about four minutes for a
+five-minute boot. At 07:15, 900 seconds after the request, 23 nodes go
+DOWN together:</p>
+<p><img alt="The Node Lights panel at 07:16 on the job burst day, with 23 nodes DOWN after ResumeTimeout." src="/images/ghost-cluster-job-burst-lights.png"></p>
+<p>Eleven of the 23 DOWN nodes are names whose slurm_scaling.py gave up
+and started no instance, scattered through batch-small. The other
+twelve, eleven of them in batch-medium, come from the end of the
+hostlist and had not registered by 07:15. The reaper's 07:20 run hands
+all 23 nodes back to Slurm, and the waiting jobs start on other nodes.
+The readouts bay at 08:00 shows a mean wait of 15.3 minutes for the jobs
+that started in the last hour. <a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;preset=burst&amp;seed=QUIET-NIGHT-0700&amp;speed=60&amp;apiPct=2">With the throttle rate at 2
+percent</a>,
+the calm day's rate, the same burst loses no nodes to ResumeTimeout,
+and the mean wait at 08:00 drops to 6.6 minutes.</p>
+<h1 id="code">Code</h1>
+<p>The code is at
+<a href="https://github.com/charlesreid1/ghost-cluster">github.com/charlesreid1/ghost-cluster</a>,
+under the MIT license. The page is plain JavaScript with no build step,
+and the page makes no network requests, because the fonts are embedded
+in the stylesheet.</p>
+<ul>
+<li><strong>sim.js:</strong> the discrete-event simulation of slurmctld, the four controller scripts, and EC2</li>
+<li><strong>cluster.js:</strong> the Part 5 node pools and partitions, the workload, the boot steps, the settings, and the five presets</li>
+<li><strong>predict.js:</strong> the predictions computed from the settings alone</li>
+<li><strong>app.js:</strong> the six bays around one simulation</li>
+</ul>
+<p>The tests run in Node with <code>node test/test.js</code> and check determinism (a
+preset and a seed give the same event log twice), the node state
+machine, the spot fallback and retries of slurm_scaling.py, and each
+reaper rule of Part 4.</p>
+<h1 id="references">References</h1>
+<ul>
+<li><a href="https://charlesreid1.github.io/ghost-cluster/">Ghost Cluster</a></li>
+<li><a href="https://slurm.schedmd.com/power_save.html">Slurm Power Saving Guide</a></li>
+<li><a href="https://slurm.schedmd.com/slurm.conf.html">slurm.conf man page</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-spot-instances.html">EC2 spot instances</a></li>
+<li><a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html">boto3 retries</a></li>
+</ul></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/slurm.html">slurm</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/aws.html">aws</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hpc.html">hpc</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/ec2.html">ec2</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/javascript.html">javascript</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+
+</div>
+
+
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/bootstrap-3.3.4.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/d3-3.5.5.js"></script><script type="text/javascript" src="https://charlesreid1.github.io/theme/js/jquery-1.11.2.js"></script>
+<script type="text/javascript" src="https://charlesreid1.github.io/theme/js/bootstrap-3.3.4.js"></script>
+
+<footer id="contentinfo" class="body">
+<p>&nbsp;</p>
+<p>&nbsp;</p>
+<center>
+	<hr />
+</center>
+<p>&nbsp;</p>
+<p style="text-align: center">
+    <span class="fa-stack fa-lg">
+        <i class="fa fa-square fa-stack-2x" style="color:#000;"></i>
+        <i class="fa fa-terminal fa-stack-1x fa-inverse"></i>
+    </span>
+    Made from the command line with vim by 
+    <a href="http://charlesreid1.com">charlesreid1</a><br />
+    with help from <a href="https://getbootstrap.com/">Bootstrap</a> and <a href="http://getpelican.com">Pelican</a>.
+</p>
+
+<br />
+
+<p style="text-align: center">
+    <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/">
+    <span class="fa-stack fa-lg">
+        <i class="fa fa-square fa-stack-2x" style="color:#000;"></i>
+        <i class="fa fa-creative-commons fa-stack-1x fa-inverse"></i>
+    </span>
+    </a>
+    <br />
+    Licensed under the <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/">Creative Commons Attribution-NonCommercial 4.0 License</a>.
+</p>
+
+<!-- Start of StatCounter Code for Default Guide -->
+<script type="text/javascript">
+var sc_project=11611748;
+var sc_invisible=1;
+var sc_security="9fcba820";
+</script>
+<script type="text/javascript"
+src="https://www.statcounter.com/counter/counter.js"
+async></script>
+
+<noscript><div class="statcounter"><a title="Web Analytics"
+href="http://statcounter.com/" target="_blank"><img
+class="statcounter"
+src="//c.statcounter.com/11611748/0/9fcba820/1/" alt="Web
+Analytics"></a></div></noscript>
+<!-- End of StatCounter Code for Default Guide -->
+</footer><!-- /#contentinfo -->
+</body>
+</html>

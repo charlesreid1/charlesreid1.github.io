@@ -99,6 +99,358 @@
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
+                Graphs for Bioinformatics, Part 1: de Bruijn Graphs, Hamiltonian Paths, and Eulerian Paths
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2019-05-02T19:00:00-07:00" pubdate>Thursday 05/02/2019</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computational-biology.html">Computational Biology</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/graphs-for-bioinformatics-part-1-de-bruijn-graphs-hamiltonian-paths-and-eulerian-paths.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#the-context-rosalindinfo">The Context: Rosalind.info</a></li>
+<li><a href="#graphs-for-bioinformatics">Graphs for Bioinformatics</a><ul>
+<li><a href="#building-a-k-mer-graph-the-wrong-graph">Building a K-mer Graph (The Wrong Graph)</a></li>
+<li><a href="#building-a-de-bruijn-graph-the-right-graph">Building a De Bruijn Graph (The Right Graph)</a></li>
+<li><a href="#transform-the-problem-hamiltonian-paths-to-eulerian-paths">Transform the Problem: Hamiltonian Paths to Eulerian Paths</a></li>
+</ul>
+</li>
+<li><a href="#an-example">An Example</a></li>
+<li><a href="#back-to-dna">Back to DNA</a></li>
+</ul>
+</div>
+<h1 id="the-context-rosalindinfo">The Context: Rosalind.info</h1>
+<p>To provide a bit of context for a discussion of Euler paths and Euler cycles:
+starting around December, a group of us in the <a href="http://ivory.idyll.org/lab/">Lab for Data Intensive Biology (DIB Lab)</a>
+started working through the textbook <a href="http://bioinformaticsalgorithms.com/">Bioinformatics Algorithms: An Active Learning Approach</a>
+and the associated website, <a href="https://rosalind.info">Rosalind.info</a>.</p>
+<p>Rosalind.info is a site that is similar in style to <a href="https://projecteuler.net/">Project Euler</a>,
+a <a href="https://charlesreid1.github.io/tag/project-euler.html">familiar topic on this blog</a>.
+Project Euler poses computationally challenging problems in the domain of mathematics.</p>
+<p>Like Project Euler, the visitor is given one small example input and the corresponding 
+correct output, and one large example input and corresponding output. Also like Project
+Euler, the problems vary in how much computer science versus domain expertise is needed,
+but they are largely focused on writing algorithms rather than on the science behind the
+computations.</p>
+<p>Unlike Project Euler, however, Rosalind.info does give plenty of hints (via the textbook,
+if you have a copy), and sometimes even gives pseudocode for the algorithm. <strong>The book is
+required to get enough context to answer some of the Rosalind.info problems.</strong></p>
+<h1 id="graphs-for-bioinformatics">Graphs for Bioinformatics</h1>
+<p>The textbook focuses on different problems in each chapter. For example, Chapter 1 uses
+the example of a string of DNA that marks where replication begins to introduce some
+basic bioinformatics concepts and algorithms. Chapter 2 uses the concept of molecular
+clocks to introduce motifs and motif-finding, the focus of most of the problems in
+Chapter 2.</p>
+<p>Chapter 3 focuses on the problem of genome assembly - how we assemble an entire genome
+from short segments alone. In particular, the chapter focuses on de Bruijn graphs, 
+which are graphs that, given a sequence of symbols drawn from an alphabet, are composed 
+of edges (one for each <strong>k-mer</strong>, that is, a chunk of the sequence of length k),
+and vertices (one for each k-mer prefix and k-mer suffix, connected by a directed edge
+of the k-mer). We will cover more of the details of these graphs shortly.</p>
+<h2 id="building-a-k-mer-graph-the-wrong-graph">Building a K-mer Graph (The Wrong Graph)</h2>
+<p>The Bioinformatics Algorithm book starts with a general discussion of how to 
+represent a sequence of DNA nucleotides using a graph. The idea they discuss 
+initially (which is an obvious, but not necessarily good, one) is splitting
+the sequence into k-mer chunks, like so:</p>
+<div class="highlight"><pre><span></span><code>      Sequence:   TAATGCCATGGGATGTT
+      Pieces:     TAA 
+                   AAT
+                    ATG 
+                     TGC
+                      GCC 
+                       CCA
+                        CAT 
+                         ATG
+                          TGG 
+                           GGG
+                            GGA 
+                             GAT
+                              ATG 
+                               TGT
+                                GTT
+</code></pre></div>
+
+<p>and letting one k-mer be represented by one vertex. Then the sequence
+above could be turned into the graph:</p>
+<div class="highlight"><pre><span></span><code>TAA -&gt; AAT -&gt; ATG -&gt; TGC -&gt; GCC -&gt; CCA -&gt; CAT -&gt; ATG -&gt; TGG -&gt; GGG -&gt; GGA -&gt; GAT -&gt; ATG -&gt; TGT -&gt; GTT
+</code></pre></div>
+
+<p>On this graph, every edge has the property that the first (k-1)
+nucleotides of the destination match the last (k-1) nucleotides
+of the source. </p>
+<p>If we did not know this sequence in advance, we could draw <em>every</em>
+edge with that property - every time the last (k-1) characters of
+a k-mer match the first (k-1) characters of another k-mer, an edge
+is drawn between those two vertices. </p>
+<p>That graph would result in <em>many</em> more edges than the graph shown above.</p>
+<p>Furthermore, in theory, if each read sequence came from a single genome
+and we had the entire genome covered by read sequences, a path through
+the graph that visits every vertex (every k-mer) would yield the full
+genome.</p>
+<p>A path through a graph that visits every vertex once is called a 
+<strong>Hamiltonian path</strong>.</p>
+<p>Why is this hard? Because the problem of proving a Hamiltonian
+path exists, let alone finding it, becomes very difficult for
+large graphs.</p>
+<h2 id="building-a-de-bruijn-graph-the-right-graph">Building a De Bruijn Graph (The Right Graph)</h2>
+<p>Nicolaas de Bruijn introduced (in 1946, in a paper entitled simply
+<a href="https://pure.tue.nl/ws/files/4442708/597473.pdf">"A combinatorial problem"</a>)
+a new way of representing a sequence with a graph. He split a given
+sequence into k-mers, as before, but instead of representing
+each k-mer as a <em>vertex</em> on the graph, he represented each 
+k-mer as an <em>edge</em> on the graph.</p>
+<p>This type of graph is called a <strong>de Bruijn graph</strong>.</p>
+<p>Specifically, for a DNA sequence, each k-mer from the sequence is
+represented by an edge, where the source vertex
+is that k-mer's (k-1)-nucleotide suffix and the destination vertex
+is that k-mer's (k-1)-nucleotide prefix.</p>
+<div class="highlight"><pre><span></span><code>      Sequence:   TAATGCCATGGGATGTT
+      Pieces:     TA  
+                   AA
+                    AT 
+                     TG
+                      GC 
+                       CC
+                        CA 
+                         AT
+                          TG 
+                           GG
+                            GG 
+                             GA 
+                              AT  
+                               TG 
+                                GT 
+                                 TT
+</code></pre></div>
+
+<p>Now this sequence is written as the graph:</p>
+<div class="highlight"><pre><span></span><code>TA -&gt; AA -&gt; AT -&gt; TG -&gt; GC -&gt; CC -&gt; CA -&gt; AT -&gt; TG -&gt; GG -&gt; GG -&gt; GA -&gt; AT -&gt; TG -&gt; GT -&gt; TT
+</code></pre></div>
+
+<p>so that the original breakup of the sequence into k-mers is still
+represented, but now as edges rather than as vertices. That is, the 
+k-mer <code>TAA</code> is represented by the edge <code>TA -&gt; AA</code>.</p>
+<h2 id="transform-the-problem-hamiltonian-paths-to-eulerian-paths">Transform the Problem: Hamiltonian Paths to Eulerian Paths</h2>
+<p>The change in the problem representation (k-mers as vertices to k-mers
+as edges) changes the problem of finding the <strong>Hamiltonian path</strong> 
+(a path through the graph that visits every <em>vertex</em> exactly once) 
+into the problem of finding the <strong>Eulerian path</strong>
+(a path through the graph that visits every <em>edge</em> exactly once).</p>
+<h1 id="an-example">An Example</h1>
+<p>Let's look at a slightly simpler example - the one de Bruijn was
+originally considering - so we can see de Bruijn graphs in action
+in a slightly simpler case.</p>
+<p>In his 1946 paper <a href="https://pure.tue.nl/ws/files/4442708/597473.pdf">"A combinatorial problem"</a>,
+de Bruijn describes the problem thus:</p>
+<blockquote>
+<p>Some years ago Ir. K. Posthumus stated an interesting conjecture
+concerning certain cycles of digits 0 or 1, which we shall call
+<span class="math">\(P_n\)</span> cycles. For <span class="math">\(n = 1, 2, 3, \dots\)</span>, a <span class="math">\(P_n\)</span> cycle be an ordered
+cycle of <span class="math">\(2^n\)</span> digits 0 or 1, such that the <span class="math">\(2^n\)</span> possible ordered
+sets of <span class="math">\(n\)</span> consecutive digits of that cycle are all different.
+As a consequence, any ordered set of <span class="math">\(n\)</span> digits 0 or 1 occurs exactly
+once in that cycle.</p>
+<p>For example, a <span class="math">\(P_3\)</span> cycle is <span class="math">\(00010111\)</span>, respectively showing the
+triples 000, 001, 010, 011, 111, 100, 100, which are all the possible
+triples indeed.</p>
+</blockquote>
+<p>In this case, de Bruijn is discussing <em>complete</em> de Bruijn graphs - he
+constructs a de Bruijn graph of all possible 3-mers (our k-mers, <span class="math">\(k = 3\)</span>),
+and constructs a path through the graph that visits every edge of the
+graph. Here is the sequence broken down as above:</p>
+<div class="highlight"><pre><span></span><code>      Sequence:   00010111
+      Pieces:     00  
+                   00
+                    01
+                     10
+                      01
+                       11
+                        11
+</code></pre></div>
+
+<p>The alphabet here is binary: 0 and 1. </p>
+<p>This (seemingly simple) example is a bit confusing, but here's
+what's going on: we have four vertices on the de Bruijn graph,
+consisting of the 2-mers:</p>
+<div class="highlight"><pre><span></span><code>00
+01
+10
+11
+</code></pre></div>
+
+<p>Now, if we draw an edge for every possible 3-mer, we would 
+start with the 3-mer <code>000</code>, which is actually represented
+by a self-edge from vertex <code>00</code> to vertex <code>00</code>, because the
+prefix matches the suffix.</p>
+<p>Similarly, the 3-mer <code>111</code> is represented by a self-edge
+from vertex <code>11</code> to vertex <code>11</code>.</p>
+<p>The other 3-mers are represented by their corresponding edges:
+<code>001</code> is represented by the edge <code>00 -&gt; 01</code>, <code>010</code> by the edge
+<code>01 -&gt; 10</code>, etc.</p>
+<p>By drawing <strong>every possible edge</strong> (to represent every possible
+3-mer), we assemble the <strong>complete de Bruijn graph</strong> (that is,
+the de Bruijn graph containing vertices for all possible
+2-mers connected by edges representing every possible 3-mer
+in the given alphabet).</p>
+<p>The sequence de Bruijn gives in his paper is an Euler path
+through the <em>complete</em> (de Bruijn) graph (that is, a path 
+through the de Bruijn graph that visits every edge exactly 
+once):</p>
+<div class="highlight"><pre><span></span><code>Sequence: 00010111
+
+00 -&gt; 00 -&gt; 01 -&gt; 10 -&gt; 01 -&gt; 11 -&gt; 11
+</code></pre></div>
+
+<h1 id="back-to-dna">Back to DNA</h1>
+<p>Now the utility of the de Bruijn methodology is more clear:
+if we can come up with fast, efficient algorithms to find
+Euler paths on large graphs, we can transform the assembly 
+problem (given fragments of a long sequence, reconstruct
+the sequence) into the problem of finding an Eulerian path,
+which is tractable even for large graphs.</p>
+<p>Compare this with string matching algorithms utilizing
+dynamic programming, which can cost <span class="math">\(O(N^2)\)</span> and make
+genome assembly computationally infeasible.</p>
+<p>Part 1 (this post) has covered the basic idea behind 
+assembling DNA sequences using de Bruijn graphs. In
+Part 2 of this post, we will move on to a discussion
+of the "real world" problem, warts and all, and how 
+we can relax some of the strict assumptions (like assuming
+perfect coverage of the original sequence and assuming
+that all reads are perfect).</p>
+<script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
+    var align = "center",
+        indent = "0em",
+        linebreak = "false";
+
+    if (false) {
+        align = (screen.width < 768) ? "left" : align;
+        indent = (screen.width < 768) ? "0em" : indent;
+        linebreak = (screen.width < 768) ? 'true' : linebreak;
+    }
+
+    var mathjaxscript = document.createElement('script');
+    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
+    mathjaxscript.type = 'text/javascript';
+    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
+
+    var configscript = document.createElement('script');
+    configscript.type = 'text/x-mathjax-config';
+    configscript[(window.opera ? "innerHTML" : "text")] =
+        "MathJax.Hub.Config({" +
+        "    config: ['MMLorHTML.js']," +
+        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
+        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
+        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
+        "    displayAlign: '"+ align +"'," +
+        "    displayIndent: '"+ indent +"'," +
+        "    showMathMenu: true," +
+        "    messageStyle: 'normal'," +
+        "    tex2jax: { " +
+        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
+        "        displayMath: [ ['$$','$$'] ]," +
+        "        processEscapes: true," +
+        "        preview: 'TeX'," +
+        "    }, " +
+        "    'HTML-CSS': { " +
+        "        availableFonts: ['STIX', 'TeX']," +
+        "        preferredFont: 'STIX'," +
+        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
+        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
+        "    }, " +
+        "}); " +
+        "if ('default' !== 'default') {" +
+            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
+                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
+                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
+                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
+                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
+                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
+            "});" +
+            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
+                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
+                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
+                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
+                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
+                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
+            "});" +
+        "}";
+
+    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
+    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
+}
+</script></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/go.html">go</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/golang.html">golang</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/rosalind.html">rosalind</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/computational-biology.html">computational biology</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/bioinformatics.html">bioinformatics</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/euler.html">euler</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/recursion.html">recursion</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/backtracking.html">backtracking</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/graphs.html">graphs</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/algorithms.html">algorithms</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hamiltonian.html">hamiltonian</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/eulerian.html">eulerian</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+  	            	</article>
+  	            	<article>
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
                 The Git-Commit-Ectomy
             </b></h1>
         
@@ -678,499 +1030,6 @@ way out.</p>
 
 <div class="v200"></div>
   	            	</article>
-  	            	<article>
-<header>
-<div class="row">
-
-
-    <div class="col-md-12">
-        <div class="headtext" style="text-align: center;">
-            <h1><b>
-                The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S
-            </b></h1>
-        
-            <p class="lead">
-                Posted 
-                <time datetime="2019-03-23T14:00:00-07:00" pubdate>Saturday 03/23/2019</time>
-                in 
-                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
-                </p>
-            <p>
-            <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">permalink</a>
-            </span>
-            </p>
-        </div>
-
-    </div>
-
-</div>
-</header>
-
-
-<div class="v50"></div>
-
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="entry-content"><p>This is Part 4 of an N-part series.</p>
-<ul>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">The Josephus Problem: Part 1: The Problem</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">The Josephus Problem: Part 2: Two Examples</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">The Josephus Problem: Part 3: Solving the Double Step Case</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html">The Josephus Problem: Part 5: Solving the General Case</a></li>
-</ul>
-<div class="toc"><span class="toctitle">Table of Contents</span><ul>
-<li><a href="#solving-the-double-step-case-again">Solving the Double Step Case, Again</a></li>
-<li><a href="#algorithm-s-label-skipped-nodes">Algorithm S: Label Skipped Nodes</a><ul>
-<li><a href="#the-algorithm">The Algorithm</a></li>
-<li><a href="#labeling-the-circle-for-n-11">Labeling the Circle for n = 11</a></li>
-<li><a href="#reading-off-the-josephus-permutation">Reading Off the Josephus Permutation</a></li>
-</ul>
-</li>
-<li><a href="#the-logic-behind-algorithm-s">The Logic Behind Algorithm S</a></li>
-<li><a href="#connecting-algorithm-s-to-algorithm-d">Connecting Algorithm S to Algorithm D</a></li>
-<li><a href="#shortcut-for-any-removal-index">Shortcut for Any Removal Index</a><ul>
-<li><a href="#the-last-item-removed">The Last Item Removed</a></li>
-<li><a href="#the-sushi-boat-question">The Sushi Boat Question</a></li>
-</ul>
-</li>
-<li><a href="#algorithm-s-summary">Algorithm S Summary</a></li>
-<li><a href="#next-steps-the-general-case">Next Steps: The General Case</a></li>
-</ul>
-</div>
-<h2 id="solving-the-double-step-case-again">Solving the Double Step Case, Again</h2>
-<p>In <a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">Part 3</a>
-we mentioned that the Josephus Problem for a step size of <span class="math">\(m = 2\)</span>
-can be solved two ways:</p>
-<ul>
-<li>Algorithm D: Doubling Permutation Algorithm</li>
-<li>Algorithm S: Label Skipped Nodes Algorithm</li>
-</ul>
-<p>Part 3 covered Algorithm D, which writes the doubling
-permutation of <span class="math">\(\{1, 2, \dots, 2n\}\)</span>, factors it into cycles,
-reverses the cycles, and erases every number larger than <span class="math">\(n\)</span>.
-We saw that the recipe works, and we saw where the powers of 2
-come from, but we never pinned down why reversing and erasing
-produces the Josephus permutation.</p>
-<p>In this blog post we cover Algorithm S, which hands out new
-labels to the items that get skipped as we walk around the circle.
-Algorithm S is easy to carry out by hand and easy to reason about,
-and once we understand why Algorithm S works, we get the explanation
-for Algorithm D for free: the doubling permutation is Algorithm S
-run backwards.</p>
-<h2 id="algorithm-s-label-skipped-nodes">Algorithm S: Label Skipped Nodes</h2>
-<h3 id="the-algorithm">The Algorithm</h3>
-<p>Start with the <span class="math">\(n\)</span> items in the circle labeled <span class="math">\(1 \dots n\)</span>
-by their position in the circle, the same as in the previous posts.
-Then walk around the circle starting at item 1, and at each item:</p>
-<ol>
-<li>
-<p>If the item has an odd label, skip the item and give it
-   the next unused label. The first item skipped gets label <span class="math">\(n+1\)</span>,
-   the second item skipped gets label <span class="math">\(n+2\)</span>, and so on.</p>
-</li>
-<li>
-<p>If the item has an even label <span class="math">\(2k\)</span>, remove the item from
-   the circle. It is the <span class="math">\(k^{th}\)</span> item removed.</p>
-</li>
-<li>
-<p>Move to the next item still in the circle, and repeat
-   until the circle is empty.</p>
-</li>
-</ol>
-<h3 id="labeling-the-circle-for-n-11">Labeling the Circle for n = 11</h3>
-<p>We will use the example from
-<a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">Part 2</a>
-and Part 3, <span class="math">\(n = 11, m = 2\)</span>.</p>
-<p>The first pass around the circle visits labels 1 through 11.
-Item 1 is skipped and gets label 12, item 2 is removed first,
-item 3 is skipped and gets label 13, and so on around the circle:</p>
-<div class="highlight"><pre><span></span><code> label | item | action
--------|------|------------------------
-   1   |   1  | skip, relabel as 12
-   2   |   2  | remove (1st)
-   3   |   3  | skip, relabel as 13
-   4   |   4  | remove (2nd)
-   5   |   5  | skip, relabel as 14
-   6   |   6  | remove (3rd)
-   7   |   7  | skip, relabel as 15
-   8   |   8  | remove (4th)
-   9   |   9  | skip, relabel as 16
-  10   |  10  | remove (5th)
-  11   |  11  | skip, relabel as 17
-</code></pre></div>
-
-<p>After the first pass, items 1, 3, 5, 7, 9, and 11 are left
-in the circle, holding labels 12 through 17. The new labels
-were handed out in circle order, so the second pass visits
-labels 12, 13, 14, and up in order, and the same odd and even
-rule keeps working:</p>
-<div class="highlight"><pre><span></span><code> label | item | action
--------|------|------------------------
-  12   |   1  | remove (6th)
-  13   |   3  | skip, relabel as 18
-  14   |   5  | remove (7th)
-  15   |   7  | skip, relabel as 19
-  16   |   9  | remove (8th)
-  17   |  11  | skip, relabel as 20
-  18   |   3  | remove (9th)
-  19   |   7  | skip, relabel as 21
-  20   |  11  | remove (10th)
-  21   |   7  | skip, relabel as 22
-  22   |   7  | remove (11th)
-</code></pre></div>
-
-<p>Near the end, item 7 is alone in the circle. We count past
-item 7 once (label 21 becomes label 22), land on item 7 again,
-and remove it holding label <span class="math">\(2n = 22\)</span>.</p>
-<h3 id="reading-off-the-josephus-permutation">Reading Off the Josephus Permutation</h3>
-<p>Now collect the labels for each item. The removal index
-of each item is half of its last label:</p>
-<div class="highlight"><pre><span></span><code> item | labels             | removed
-------|--------------------|---------
-   1  |  1, 12             |   6th
-   2  |  2                 |   1st
-   3  |  3, 13, 18         |   9th
-   4  |  4                 |   2nd
-   5  |  5, 14             |   7th
-   6  |  6                 |   3rd
-   7  |  7, 15, 19, 21, 22 |  11th
-   8  |  8                 |   4th
-   9  |  9, 16             |   8th
-  10  | 10                 |   5th
-  11  | 11, 17, 20         |  10th
-</code></pre></div>
-
-<p>Writing the circle position on the top row and the
-removal index on the bottom row gives the two-row form
-of the Josephus permutation:</p>
-<div class="math">$$
-\bigl(\begin{smallmatrix}
-     1 &amp;  2 &amp;  3 &amp;  4 &amp;  5 &amp;  6 &amp;  7 &amp;  8 &amp;  9 &amp; 10 &amp; 11 \\
-     6 &amp;  1 &amp;  9 &amp;  2 &amp;  7 &amp;  3 &amp; 11 &amp;  4 &amp;  8 &amp;  5 &amp; 10
-\end{smallmatrix}\bigr)
-$$</div>
-<p>and factoring it into cycles gives:</p>
-<div class="math">$$
-\left( 1 \, 6 \, 3 \, 9 \, 8 \, 4 \, 2 \right)
-\left( 5 \, 7 \, 11 \, 10 \right)
-$$</div>
-<p>The cycles match the solution from Part 2 and the
-solution from Algorithm D in Part 3:</p>
-<table>
-<tr>
-<td>
-<b>Circle index:</b><br />
-<img alt="josephus circle n = 11 m = 2 indexed by circle location"
-src="images/josephus_11_2_circleix.png" width="350px" />
-</td>
-<td>
-<b>Removal index:</b><br />
-<img alt="josephus circle n = 11 m = 2 indexed by removal order"
-src="images/josephus_11_2_removalix.png" width="350px" />
-</td>
-</tr>
-</table>
-
-<p>Congratulations, you solved the problem again! This time there
-was no permutation to factor and nothing to reverse.</p>
-<p><br />
-<br /></p>
-<hr>
-<p><br />
-<br /></p>
-<h2 id="the-logic-behind-algorithm-s">The Logic Behind Algorithm S</h2>
-<p>Part 3 stated Facts 1 through 3. Facts 4 through 7 are about
-the labels.</p>
-<p><br /></p>
-<p><strong>Fact 4: The labels are visited in increasing order.</strong></p>
-<p>(Explanation: The first pass visits labels 1 through <span class="math">\(n\)</span> in order.
-Each new label goes to the item we are standing on, and the new
-labels count up from <span class="math">\(n+1\)</span>, so the items left in the circle hold
-increasing labels in circle order. Each later pass visits the
-remaining labels in increasing order.)</p>
-<p><br /></p>
-<p><strong>Fact 5: Every odd label is skipped, every even label is removed,
-and label <span class="math">\(2k\)</span> is the <span class="math">\(k^{th}\)</span> item removed.</strong></p>
-<p>(Explanation: With a step size of 2, the walk alternates between
-skipping an item and removing an item, starting with a skip.
-By Fact 4, the <span class="math">\(L^{th}\)</span> item we visit holds label <span class="math">\(L\)</span>, so the odd
-labels land on skips and the even labels land on removals.
-Label 2 is the first removal, label 4 is the second removal,
-and label <span class="math">\(2k\)</span> is the <span class="math">\(k^{th}\)</span> removal.)</p>
-<p><br /></p>
-<p><strong>Fact 6: The labels run from 1 to <span class="math">\(2n\)</span>.</strong></p>
-<p>(Explanation: Each of the <span class="math">\(n\)</span> items is removed once, which takes
-<span class="math">\(n\)</span> removals, and each removal comes after one skip, which
-takes <span class="math">\(n\)</span> skips. The <span class="math">\(n\)</span> skips hand out the <span class="math">\(n\)</span> new labels
-<span class="math">\(n+1, n+2, \dots, 2n\)</span>, and the last item removed holds label <span class="math">\(2n\)</span>.)</p>
-<p><br /></p>
-<p><strong>Fact 7: The item holding label <span class="math">\(n + k\)</span> held label <span class="math">\(2k - 1\)</span> one step earlier.</strong></p>
-<p>(Explanation: The <span class="math">\(k^{th}\)</span> skip hands out label <span class="math">\(n+k\)</span>, and by Fact 5
-the <span class="math">\(k^{th}\)</span> skip happens at the <span class="math">\(k^{th}\)</span> odd label, <span class="math">\(2k - 1\)</span>.)</p>
-<p><br /></p>
-<p>Writing <span class="math">\(L = n + k\)</span>, any label <span class="math">\(L &gt; n\)</span>
-came from the label</p>
-<div class="math">$$
-2(L - n) - 1 = 2L - (2n + 1)
-$$</div>
-<p>held by the same item one step earlier.
-For example, with <span class="math">\(n = 11\)</span>, the item holding label 18 held label
-<span class="math">\(36 - 23 = 13\)</span> before that, and label <span class="math">\(26 - 23 = 3\)</span> before label 13.
-Label <span class="math">\(3 \leq n\)</span> is the item's original label, so label 18 belongs to item 3,
-which agrees with the table above.</p>
-<h2 id="connecting-algorithm-s-to-algorithm-d">Connecting Algorithm S to Algorithm D</h2>
-<p>Take another look at the backward step from Fact 7:</p>
-<div class="math">$$
-L \rightarrow 2L - (2n + 1)
-$$</div>
-<p>When <span class="math">\(n &lt; L \leq 2n\)</span>, the doubled value <span class="math">\(2L\)</span> falls between
-<span class="math">\(2n + 2\)</span> and <span class="math">\(4n\)</span>, so subtracting <span class="math">\(2n + 1\)</span> once is the same
-as reducing <span class="math">\(2L\)</span> modulo <span class="math">\(2n + 1\)</span>. The backward step is the
-doubling permutation from Part 3!</p>
-<p>For values <span class="math">\(j \leq n\)</span>, doubling gives <span class="math">\(2j \leq 2n\)</span> with no reduction,
-and by Fact 5, label <span class="math">\(2j\)</span> is the label held by the <span class="math">\(j^{th}\)</span> item removed
-at the moment of its removal.</p>
-<p>Putting the two cases together, follow a doubling cycle
-starting at any value <span class="math">\(j \leq n\)</span>:</p>
-<ol>
-<li>
-<p>The first doubling jumps to label <span class="math">\(2j\)</span>, the label of the
-   <span class="math">\(j^{th}\)</span> item removed.</p>
-</li>
-<li>
-<p>Each doubling after the first doubling steps backwards through
-   the labels of that same item.</p>
-</li>
-<li>
-<p>The chain stops when it lands on a value <span class="math">\(p \leq n\)</span>, which is
-   the item's original label and its position in the circle.</p>
-</li>
-</ol>
-<p>The stretch of the cycle running from <span class="math">\(j\)</span> to <span class="math">\(p\)</span> says that
-item <span class="math">\(p\)</span> is removed <span class="math">\(j^{th}\)</span>.</p>
-<p>The first doubling cycle for <span class="math">\(n = 11\)</span> in Part 3 was:</p>
-<div class="math">$$
-\left( 1 \, 2 \, 4 \, 8 \, 16 \, 9 \, 18 \, 13 \, 3 \, 6 \, 12 \right)
-$$</div>
-<p>Read the stretch <span class="math">\(9 \rightarrow 18 \rightarrow 13 \rightarrow 3\)</span>.
-Label 18 is the <span class="math">\(9^{th}\)</span> removal, label 13 is the label the same
-item held before label 18, and <span class="math">\(3 \leq 11\)</span> is the item's position
-in the circle. Item 3 is removed <span class="math">\(9^{th}\)</span>, which matches the table
-(item 3 holds labels 3, 13, and 18).</p>
-<p>The stretch <span class="math">\(6 \rightarrow 12 \rightarrow 1\)</span> says item 1 is removed <span class="math">\(6^{th}\)</span>,
-and the short stretch <span class="math">\(1 \rightarrow 2\)</span> says item 2 is removed first.</p>
-<p>Reading the doubling cycles this way accounts for the two strange
-steps in Algorithm D:</p>
-<ul>
-<li>
-<p><strong>Erasing the numbers larger than <span class="math">\(n\)</span>:</strong> the numbers above <span class="math">\(n\)</span>
-  in a doubling cycle are the extra labels that Algorithm S hands
-  out along the way. Erasing those labels collapses each stretch
-  <span class="math">\(j \dots p\)</span> down to the pair <span class="math">\(j \, p\)</span>.</p>
-</li>
-<li>
-<p><strong>Reversing the cycles:</strong> each stretch of a doubling cycle lists
-  the removal index <span class="math">\(j\)</span> first and the circle position <span class="math">\(p\)</span> second.
-  The Josephus permutation maps circle position to removal index,
-  <span class="math">\(p \rightarrow j\)</span>, so the cycles have to be read in the opposite
-  direction.</p>
-</li>
-</ul>
-<p>Fact 6 also explains why Algorithm D works with the <span class="math">\(2n\)</span> numbers
-<span class="math">\(1 \dots 2n\)</span> and an odd modulus of <span class="math">\(2n + 1\)</span>: Algorithm S hands out
-exactly <span class="math">\(2n\)</span> labels, and the backward step subtracts <span class="math">\(2n + 1\)</span>.</p>
-<h2 id="shortcut-for-any-removal-index">Shortcut for Any Removal Index</h2>
-<p>Fact 7 gives us a way to skip the walk around the circle.
-To find the item removed <span class="math">\(k^{th}\)</span>, start from its last label,
-<span class="math">\(2k\)</span>, and apply the backward step</p>
-<div class="math">$$
-L \rightarrow 2L - (2n + 1)
-$$</div>
-<p>until <span class="math">\(L \leq n\)</span>. The final value of <span class="math">\(L\)</span> is the circle position
-of the item removed <span class="math">\(k^{th}\)</span>.</p>
-<h3 id="the-last-item-removed">The Last Item Removed</h3>
-<p>For the last item removed, <span class="math">\(k = n\)</span>, so we start at label <span class="math">\(2n\)</span>.</p>
-<p>For <span class="math">\(n = 11\)</span>, starting at label 22:</p>
-<div class="math">$$
-22 \rightarrow 21 \rightarrow 19 \rightarrow 15 \rightarrow 7
-$$</div>
-<p>Item 7 is removed last. The chain is item 7's labels in reverse
-order, and Part 3's power of two shortcut also gives
-item 7.</p>
-<p>For <span class="math">\(n = 8\)</span>, starting at label 16:</p>
-<div class="math">$$
-16 \rightarrow 15 \rightarrow 13 \rightarrow 9 \rightarrow 1
-$$</div>
-<p>Item 1 is removed last, as <strong>Fact 2</strong> from Part 3 says it must be
-when the circle size is a power of 2.</p>
-<p>Look at the gap between each label in the <span class="math">\(n = 11\)</span> chain and the
-modulus <span class="math">\(2n + 1 = 23\)</span>. Labels 22, 21, 19, 15, and 7 sit 1, 2, 4, 8,
-and 16 below 23. Each backward step doubles the gap:</p>
-<div class="math">$$
-(2n + 1) - \left( 2L - (2n + 1) \right) = 2 \left( (2n + 1) - L \right)
-$$</div>
-<p>Starting from a gap of 1, the chain stops at the first power of 2
-that reaches <span class="math">\(n + 1\)</span>, which is <span class="math">\(2^{ \left\lfloor{ \lg{n} }\right\rfloor + 1 }\)</span>.
-That makes the last item removed</p>
-<div class="math">$$
-2n + 1 - 2^{ \left\lfloor{ \lg{n} }\right\rfloor + 1 }
-= 2 \left( n - 2^{ \left\lfloor{ \lg{n} }\right\rfloor } \right) + 1
-= 2r + 1
-$$</div>
-<p>where <span class="math">\(r = n - 2^{ \left\lfloor{ \lg{n} }\right\rfloor }\)</span> is the
-number of removal operations from Part 3's shortcut.
-After <span class="math">\(r\)</span> removals, items <span class="math">\(2, 4, \dots, 2r\)</span> are gone and the cursor
-sits on item <span class="math">\(2r + 1\)</span>, so the two shortcuts agree.</p>
-<h3 id="the-sushi-boat-question">The Sushi Boat Question</h3>
-<p>Back in <a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">Part 1</a>
-we said the simulation technique falls apart if there are
-5 million plates of sushi and we want to know, instantly,
-which plate is eaten 2,999,998th. With a step size of 2,
-the shortcut answers the question in one step. Start at
-label <span class="math">\(2k = 5{,}999{,}996\)</span>, which is larger than <span class="math">\(n\)</span>, and
-apply the backward step:</p>
-<div class="math">$$
-2 \times 5{,}999{,}996 - 10{,}000{,}001 = 1{,}999{,}991
-$$</div>
-<p>Since <span class="math">\(1{,}999{,}991 \leq n\)</span>, plate 1,999,991 is eaten 2,999,998th.</p>
-<p>Each backward step doubles the gap below <span class="math">\(2n + 1\)</span>, so for any <span class="math">\(k\)</span>
-the chain takes at most <span class="math">\(\lceil \lg (n+1) \rceil\)</span> steps, which comes
-to 23 steps for 5 million plates.</p>
-<h2 id="algorithm-s-summary">Algorithm S Summary</h2>
-<p>Algorithm S solves the double step case by labeling
-skipped items:</p>
-<ol>
-<li>
-<p>Label the items <span class="math">\(1 \dots n\)</span> by circle position.</p>
-</li>
-<li>
-<p>Walk around the circle. Skip odd labels, handing out new
-   labels <span class="math">\(n+1, n+2, \dots\)</span> to the skipped items, and remove
-   even labels. Label <span class="math">\(2k\)</span> is the <span class="math">\(k^{th}\)</span> item removed.</p>
-</li>
-<li>
-<p>To find the item removed <span class="math">\(k^{th}\)</span> without the walk, start at
-   <span class="math">\(2k\)</span> and apply <span class="math">\(L \rightarrow 2L - (2n + 1)\)</span> until <span class="math">\(L \leq n\)</span>.</p>
-</li>
-</ol>
-<p>So if you find yourself at a sushi boat restaurant with
-5 million plates and a step size of 2, wondering which plate
-you will eat 2,999,998th, one line of arithmetic gives you
-the answer, plate 1,999,991, before the first boat floats by.</p>
-<h2 id="next-steps-the-general-case">Next Steps: The General Case</h2>
-<p>Algorithm S extends to any step size <span class="math">\(m\)</span>. Fact 4 never used the
-step size, so the labels are still visited in increasing order.
-With a step size of <span class="math">\(m\)</span>, label <span class="math">\(mk\)</span> is the <span class="math">\(k^{th}\)</span> item removed,
-every label that is not a multiple of <span class="math">\(m\)</span> is a skip that hands out
-a new label, and the labels run from 1 to <span class="math">\(mn\)</span>.</p>
-<p>The backward step changes. The <span class="math">\(s^{th}\)</span> skip happens at the
-<span class="math">\(s^{th}\)</span> label that is not a multiple of <span class="math">\(m\)</span>, so for a label
-<span class="math">\(L &gt; n\)</span>, with <span class="math">\(s = L - n\)</span>, the same item's previous label is</p>
-<div class="math">$$
-s + \left\lfloor{ \frac{s - 1}{m - 1} }\right\rfloor
-$$</div>
-<p>When <span class="math">\(m = 2\)</span> this reduces to <span class="math">\(2s - 1\)</span>, the backward step from Fact 7.
-For larger <span class="math">\(m\)</span> the backward step is no longer a doubling, so there is
-no doubling permutation to factor.</p>
-<p>In <strong><a href="https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html">Part 5</a></strong> we will work through the general case and walk
-through some examples where we apply the solution procedure.</p>
-<script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
-    var align = "center",
-        indent = "0em",
-        linebreak = "false";
-
-    if (false) {
-        align = (screen.width < 768) ? "left" : align;
-        indent = (screen.width < 768) ? "0em" : indent;
-        linebreak = (screen.width < 768) ? 'true' : linebreak;
-    }
-
-    var mathjaxscript = document.createElement('script');
-    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
-    mathjaxscript.type = 'text/javascript';
-    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
-
-    var configscript = document.createElement('script');
-    configscript.type = 'text/x-mathjax-config';
-    configscript[(window.opera ? "innerHTML" : "text")] =
-        "MathJax.Hub.Config({" +
-        "    config: ['MMLorHTML.js']," +
-        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
-        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
-        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
-        "    displayAlign: '"+ align +"'," +
-        "    displayIndent: '"+ indent +"'," +
-        "    showMathMenu: true," +
-        "    messageStyle: 'normal'," +
-        "    tex2jax: { " +
-        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
-        "        displayMath: [ ['$$','$$'] ]," +
-        "        processEscapes: true," +
-        "        preview: 'TeX'," +
-        "    }, " +
-        "    'HTML-CSS': { " +
-        "        availableFonts: ['STIX', 'TeX']," +
-        "        preferredFont: 'STIX'," +
-        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
-        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
-        "    }, " +
-        "}); " +
-        "if ('default' !== 'default') {" +
-            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-        "}";
-
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
-}
-</script></div>
-
-    </div>
-</div>
-
-<div class="v20"></div>
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="tags">
-            <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/graphs.html">graphs</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/puzzles.html">puzzles</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/algorithms.html">algorithms</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/josephus.html">josephus</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/latex.html">latex</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/combinatorics.html">combinatorics</a>
-                    &nbsp;&nbsp;
-        </div>
-
-    </div>
-</div>
-
-
-<div class="v200"></div>
-  	            	</article>
 
 <div class="row">
     <div class="col-md-4 col-centered" style="text-align: center;">
@@ -1206,6 +1065,9 @@ through some examples where we apply the solution procedure.</p>
 
             <h2>December 2026</h2>
 
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/ghost-cluster-a-slurm-on-aws-simulator.html">Ghost Cluster: A Slurm on AWS Simulator</a>
+            </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/advent-of-code-2026-day-3-stones.html">Advent of Code 2026: Day 3: Stones</a>
             </p>

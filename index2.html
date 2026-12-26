@@ -99,6 +99,229 @@
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
+                Advent of Code 2026: Day 1: Stones
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2026-12-09T23:45:00-08:00" pubdate>Wednesday 12/09/2026</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/advent-of-code-2026-day-1-stones.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><p><a href="https://github.com/zphixon/stones">Stones</a> is an esoteric programming
+language in which every command slides a colored stone across a 12 by 6
+board. The color, direction, and distance of the slide decide what the
+command does. Here is the number 200:</p>
+<div class="highlight"><pre><span></span><code>red down two red down two yellow up red up three yellow up
+</code></pre></div>
+
+<p><code>red down two</code> pushes a 5, <code>red up three</code> pushes an 8, and <code>yellow up</code>
+multiplies, so the line computes 5 x 5 x 8.</p>
+<p>My <a href="https://github.com/charlesreid1/aoc26/blob/main/Day-01/Stones/solution.stn">Day 1 solution</a>
+for Advent of Code 2026 is written in Stones. The
+<a href="https://charlesreid1.github.io/aoc26/day1/index.html#tape=part1&amp;f=0&amp;speed=200">Day 1 viewer</a>
+plays the program back one command at a time, on the problem's example or
+on a larger list of 260 IDs, and shows the board, the circle of counters,
+the stack, and the input as the program runs.</p>
+<p><a href="https://charlesreid1.github.io/aoc26/day1/index.html#tape=part1&amp;f=0&amp;speed=200"><img alt="Screenshot of the Day 1 Stones viewer counting the larger input, showing the tape deck, the board, the circle of counters, the command panel, the stack, and the input" src="images/aoc26-day1-stones-viewer.png"></a></p>
+<h2 id="the-problem">The Problem</h2>
+<p><a href="https://adventofcode.com/2026/day/1">Day 1</a> hands you a long list of ID
+numbers and asks for the product of the three most common IDs. In the
+example list of 21 IDs, 57 appears six times, 43 appears five times, and
+76 appears four times, so the answer is 57 x 43 x 76 = 186276.</p>
+<p>In Python, a <code>Counter</code> from the <code>collections</code> module does the counting:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">collections</span> <span class="kn">import</span> <span class="n">Counter</span>
+<span class="n">ids</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">line</span><span class="p">)</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="nb">open</span><span class="p">(</span><span class="s2">&quot;input&quot;</span><span class="p">)]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">Counter</span><span class="p">(</span><span class="n">ids</span><span class="p">)</span><span class="o">.</span><span class="n">most_common</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+</code></pre></div>
+
+<p>On the example, the script prints <code>[(57, 6), (43, 5), (76, 4)]</code>, each ID
+paired with its count. Stones has no dictionaries, no named variables, and
+no constant bigger than 9.</p>
+<h2 id="the-six-stones">The Six Stones</h2>
+<p>A Stones program starts with the six stones in fixed cells, shown here in
+the field panel of the Day 1 viewer before the first command runs:</p>
+<p><img alt="The Day 1 viewer before the first command, with blue, orange, red, green, yellow, and purple in their starting cells on the 12 by 6 field" src="images/aoc26-day1-viewer-start.png"></p>
+<p>Each color has a job:</p>
+<ul>
+<li><strong>Red</strong> pushes a constant: a digit from 0 to 9, true, or false.</li>
+<li><strong>Orange</strong> handles arrays and comparisons.</li>
+<li><strong>Yellow</strong> does arithmetic. Up multiplies, down adds, left subtracts,
+  and right divides.</li>
+<li><strong>Green</strong> works on the stack. Up rolls (buries the top value at a given
+  depth), down duplicates, left drops, and right is a logical not.</li>
+<li><strong>Blue</strong> reads input and prints output.</li>
+<li><strong>Purple</strong> runs the control flow: <code>if</code>, <code>else</code>, <code>while</code>, and the end of a
+  block.</li>
+</ul>
+<p>The grid is periodic, meaning a stone that slides off one edge of the board
+comes back on the opposite side.</p>
+<h2 id="collisions">Collisions</h2>
+<p>Two stones cannot share a cell. Each color has a weight, and from lightest
+to heaviest the order is red, orange, yellow, green, blue, purple. When a
+stone moves into a lighter stone, the lighter stone gets shoved along and
+runs its own command first. When a stone moves into a heavier stone, the
+move stops short, and the command is shortened or lost.</p>
+<p>Take three commands, starting from the opening position:</p>
+<div class="highlight"><pre><span></span><code>red right two
+red down one
+yellow up
+</code></pre></div>
+
+<p>On paper, the program pushes 7, pushes 1, and multiplies to get 7. But the
+first two commands park red directly above yellow. <code>yellow up</code> shoves red
+up one cell, which pushes a 0, and then yellow multiplies 1 by 0. The
+stack ends up holding 7 and 0.</p>
+<p>The effect of a command depends on where the other stones are sitting, and
+their positions depend on every command that has already run, including
+which branches the program took and how many times each loop went around.</p>
+<h2 id="lanes">Lanes</h2>
+<p>The Day 1 program avoids collisions by giving each stone its own lane.
+Inside a loop, red, orange, green, and blue only move up and down, so each
+of the four stays in its own column and never meets another stone,
+whichever branches run.</p>
+<p>Lanes have a price. Red's vertical moves push only 0, 1, 4, 5, 8, and 9,
+so the program builds a 2 as 1 + 1. Subtraction and division move yellow
+sideways, so the program pairs each subtraction with a division, and
+yellow steps one column over and one column back.</p>
+<p>Purple is the hardest stone to keep in place, because <code>while</code> and the end
+of a loop are sideways moves. Each trip back to the top of a loop carries
+purple one column east, and a loop with 200 passes would drag purple
+through every other stone's lane. The program cancels the drift with a
+second loop, placed inside the first loop, that never runs:</p>
+<div class="highlight"><pre><span></span><code>red up one red down one orange up two purple left purple right orange up one
+</code></pre></div>
+
+<p>In C, that line would be <code>while (0 == 1) {}</code>. The <code>while</code> moves purple one
+column west, the condition is false, and the program skips the empty body.
+A false <code>while</code> in Stones also skips the first command after the loop, so
+the <code>orange up one</code> at the end is there to be skipped.</p>
+<p>The viewer's field panel marks every cell each stone has visited. Partway
+through the loop that builds the circle of counters, purple's trail fills
+columns 8 and 9:</p>
+<p><img alt="The field panel partway through the loop that builds the circle of counters, with purple's trail in columns 8 and 9, red's in column 2, orange's in column 1, and green's in column 11" src="images/aoc26-day1-viewer-trails.png"></p>
+<p>Purple started in column 10, and the loop's <code>while</code> moved purple west to
+column 9. On every pass, the nudge steps purple west to column 8, and the
+end of the loop steps purple back east to column 9. The <code>if</code> and <code>else</code>
+commands move purple up and down, so purple's trail covers every row of
+both columns. The other trails stay in their lanes: red in column 2, orange
+in column 1, and green in column 11.</p>
+<p>When the loop finishes, purple sits in column 9, one column west of where
+the loop started. The program follows the loop with an empty loop that goes
+around twice with no nudge, which moves purple one column east, back to
+column 10. Every loop in the program has to leave purple in a column the
+program can predict, so that purple never drifts into another stone's lane.</p>
+<h2 id="program-phases">Program Phases</h2>
+<p>The Day 1 program has 1,039 commands. On the viewer's larger input of 260
+IDs, the run executes 896,945 commands in five phases: setup, building the
+circle of counters, counting the IDs, ranking the counts, and printing the
+answer. The viewer's tape deck draws the whole run as one strip and the
+commands near the playhead as a second strip, with one block per command in
+the color of the stone that moved. For the command under the playhead, the
+command panel shows the stone instruction, the job of that stone, the
+phase, what the command computed, the comment on its source line, and the
+command that runs next:</p>
+<p><img alt="The Day 1 viewer at step 787,532 of 896,945 on the larger input, in the rank phase, where green up buries the top value 2 deep and the next command is red down one" src="images/aoc26-day1-viewer-rank.png"></p>
+<p>At step 787,532 of the run, the playhead sits on <code>green up</code>, command 900 of
+the program's 1,039, in the phase that ranks the counts. <code>green up</code> is a
+roll, and here the roll buries the top value of the stack 2 deep. The
+comment on source line 188 is "is the top bigger?", and the next command,
+<code>red down one</code>, pushes a 1. In the stack panel, A, B, and C are the three
+most common IDs found so far, each stored together with its count.</p>
+<h2 id="counters-in-a-circle">Counters in a Circle</h2>
+<p>The program keeps a counter for every ID from 0 to 999, and the counters
+sit on the stack in a circle. To count an ID, the program spins the circle
+until that ID's counter reaches the top, then adds 1. Each spin takes the
+top counter and buries it at the bottom of the circle with <code>green up</code>.</p>
+<p>A roll copies every value it passes, so a smaller circle spins faster. The
+program packs five 12-bit counters into each 64-bit integer, which shrinks
+the circle from 1000 values to 200. Packing cut the run on my input from
+6.6 seconds to 0.44 seconds.</p>
+<p>Here is one spin, with the comments moved above the code:</p>
+<div class="highlight"><pre><span></span><code>word to top
+red down one green down yellow down green up red down one green down yellow down green up
+
+bury it under the ring
+red down two red down three yellow down green down yellow up red down two yellow down green up
+
+t += 1
+red down one yellow down
+</code></pre></div>
+
+<p>The burial depth is 201: the other 199 values in the circle, plus two
+bookkeeping values that ride on top. The program computes 201 as
+(5 + 9)<sup>2</sup> + 5.</p>
+<p>Comments need no special syntax, because the interpreter ignores any word
+that is not a Stones keyword. A comment that contains "one" or "up" runs as
+code.</p>
+<p>Once every ID is counted, a final pass unpacks each counter and combines it
+with its ID as count x 1024 + ID, so a single comparison ranks two IDs by
+count. The program keeps the three largest values, recovers each ID as the
+remainder mod 1024, and prints the product.</p>
+<p>A Python script,
+<a href="https://github.com/charlesreid1/aoc26/blob/main/Day-01/Stones/gen.py"><code>gen.py</code></a>,
+writes the Stones code from a library of macros, and refuses to write a
+program in which a stone strays from its lane. The rest of the tricks are in
+<a href="https://github.com/charlesreid1/aoc26/blob/main/stones/stones_patterns.md"><code>stones_patterns.md</code></a>,
+and there is a
+<a href="https://github.com/charlesreid1/aoc26/blob/main/Day-01/Stones/solution_comments.stn">commented version</a>
+of the solution.</p></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/advent-of-code.html">advent of code</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/esoteric-languages.html">esoteric languages</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/stones.html">stones</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/python.html">python</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/programming.html">programming</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+  	            	</article>
+  	            	<article>
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
                 Baby Mac Crypto
             </b></h1>
         
@@ -1308,350 +1531,6 @@ choosing a grid.</p>
 
 <div class="v200"></div>
   	            	</article>
-  	            	<article>
-<header>
-<div class="row">
-
-
-    <div class="col-md-12">
-        <div class="headtext" style="text-align: center;">
-            <h1><b>
-                Enumeration Solitaire: Derangements with Four Copies of Each Rank
-            </b></h1>
-        
-            <p class="lead">
-                Posted 
-                <time datetime="2026-08-26T20:00:00-07:00" pubdate>Wednesday 08/26/2026</time>
-                in 
-                <a href="https://charlesreid1.github.io/category/mathematics.html">Mathematics</a>
-                </p>
-            <p>
-            <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/enumeration-solitaire-derangements-with-four-copies-of-each-rank.html">permalink</a>
-            </span>
-            </p>
-        </div>
-
-    </div>
-
-</div>
-</header>
-
-
-<div class="v50"></div>
-
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="entry-content"><p>Enumeration Solitaire is a one-player card game with a two-sentence
-rule set and a genuinely nontrivial answer. You shuffle a deck, deal
-cards face up, and count "ace, two, three, ..., king" over and over as
-you go. If the rank you speak ever matches the rank of the card you
-just dealt, you lose. Get through all 52 cards without a match and you
-win.</p>
-<p>It is a four-copy generalization of the classical <em>probleme des
-rencontres</em> (the derangement problem), and the solution is one
-inclusion-exclusion argument compressed into one generating function.</p>
-<p>Our working notes:
-<a href="https://charlesreid1.com/wiki/Enumeration_Solitaire">Enumeration Solitaire</a>.</p>
-<h2 id="the-problem">The Problem</h2>
-<p>This one comes from the same FiveThirtyEight <em>Riddler</em> column as
-<a href="https://charlesreid1.com/wiki/Baby_Poker">Baby Poker</a> (archived on
-the Wayback Machine):
-<a href="https://web.archive.org/web/20240222120450/https://fivethirtyeight.com/features/can-you-deal-with-these-card-game-puzzles/">Can You Deal With These Card Game Puzzles?</a>.</p>
-<p>The rules:</p>
-<ul>
-<li>Take a standard shuffled 52-card deck.</li>
-<li>Deal cards face up, one at a time.</li>
-<li>As each card is dealt, speak the next rank in the cycle: ace, two,
-  three, ..., king, then restart at ace.</li>
-<li>If the spoken rank ever matches the rank of the dealt card, you
-  lose.</li>
-<li>If all 52 cards are dealt without a match, you win.</li>
-</ul>
-<p>Two questions:</p>
-<ul>
-<li>What is the probability of winning a single game?</li>
-<li>On average, how many games must you play before winning once?</li>
-</ul>
-<h2 id="setting-up-the-problem">Setting Up the Problem</h2>
-<p>Label the deal positions <span class="math">\(i \in \{0, 1, \dots, 51\}\)</span>. At position <span class="math">\(i\)</span>
-the spoken rank is <span class="math">\(s(i) = i \bmod 13\)</span>. Let <span class="math">\(A_i\)</span> be the event "the
-card dealt at position <span class="math">\(i\)</span> has rank <span class="math">\(s(i)\)</span>." A win is the event that
-none of the <span class="math">\(A_i\)</span> occur.</p>
-<p>The naive move is to note that <span class="math">\(P(A_i) = 4/52 = 1/13\)</span> for every <span class="math">\(i\)</span>
-and treat the 52 events as independent. That gives <span class="math">\((12/13)^{52}
-\approx 0.0155\)</span>, and by linearity of expectation the average number of
-matches is <span class="math">\(52 \cdot 1/13 = 4\)</span>, so a Poisson approximation gives
-<span class="math">\(e^{-4} \approx 0.0183\)</span>. These are two different wrong answers because
-the events are not independent: the four cards of each rank compete
-for the same four labeled slots.</p>
-<p>The right tool for "probability that none of a bunch of correlated
-events occurs" is inclusion-exclusion.</p>
-<h2 id="inclusion-exclusion">Inclusion-Exclusion</h2>
-<div class="math">$$
-P(\text{win}) = P\!\left(\bigcap_i A_i^c\right)
-= \sum_{k=0}^{52} (-1)^k S_k,
-\qquad
-S_k = \sum_{|I|=k} P\!\left(\bigcap_{i \in I} A_i\right).
-$$</div>
-<p>Model the deal as a uniformly random permutation of the 52 distinct
-cards. For a fixed size-<span class="math">\(k\)</span> subset <span class="math">\(I\)</span> of positions, group its
-positions by the rank they demand: let <span class="math">\(m_r\)</span> be the number of
-positions in <span class="math">\(I\)</span> with <span class="math">\(s(i) = r\)</span>. Then <span class="math">\(m_0 + \dots + m_{12} = k\)</span> and
-each <span class="math">\(m_r \le 4\)</span>. Call <span class="math">\((m_0, \dots, m_{12})\)</span> the <em>multiplicity
-profile</em> of <span class="math">\(I\)</span>.</p>
-<p>To build an arrangement in which every position of <span class="math">\(I\)</span> is a match:</p>
-<ol>
-<li>For each rank <span class="math">\(r\)</span>, fill the <span class="math">\(m_r\)</span> chosen slots with rank-<span class="math">\(r\)</span>
-   cards: <span class="math">\(4!/(4-m_r)!\)</span> ordered choices.</li>
-<li>Fill the remaining <span class="math">\(52 - k\)</span> slots with the remaining <span class="math">\(52 - k\)</span>
-   cards in any order: <span class="math">\((52-k)!\)</span> ways.</li>
-</ol>
-<p>Dividing by <span class="math">\(52!\)</span>:</p>
-<div class="math">$$
-P\!\left(\bigcap_{i \in I} A_i\right)
-= \frac{(52-k)!}{52!} \prod_{r=0}^{12} \frac{4!}{(4-m_r)!}.
-$$</div>
-<p>This depends on <span class="math">\(I\)</span> only through its multiplicity profile, and the
-number of size-<span class="math">\(k\)</span> subsets with a given profile is <span class="math">\(\prod_r
-\binom{4}{m_r}\)</span>. So</p>
-<div class="math">$$
-S_k = \frac{(52-k)!}{52!} \sum_{\substack{m_0+\dots+m_{12}=k \\ 0 \le m_r \le 4}}
-\prod_{r=0}^{12} \binom{4}{m_r} \frac{4!}{(4-m_r)!}.
-$$</div>
-<p>That inner sum is a constrained sum over 13-tuples, and it is exactly
-the kind of thing generating functions were invented to compute.</p>
-<h2 id="the-generating-function">The Generating Function</h2>
-<p>Pull out one rank's contribution. Define</p>
-<div class="math">$$
-f(m) := \binom{4}{m} \frac{4!}{(4-m)!},
-\qquad
-f(0), f(1), f(2), f(3), f(4) = 1,\; 16,\; 72,\; 96,\; 24.
-$$</div>
-<p>Package these into a polynomial using multiplicity as the exponent of
-a bookkeeping variable <span class="math">\(x\)</span>:</p>
-<div class="math">$$
-g(x) := \sum_{m=0}^{4} f(m)\, x^m
-     = 1 + 16x + 72x^2 + 96x^3 + 24x^4.
-$$</div>
-<p>Now expand <span class="math">\(g(x)^{13}\)</span>. Every term in the expansion picks one monomial
-<span class="math">\(f(m_r) x^{m_r}\)</span> from each of the 13 factors and multiplies them
-together, giving <span class="math">\(\left(\prod_r f(m_r)\right) x^{m_0 + \dots +
-m_{12}}\)</span>. So the coefficient of <span class="math">\(x^k\)</span> in <span class="math">\(g(x)^{13}\)</span> is exactly the
-constrained sum we wanted:</p>
-<div class="math">$$
-[x^k]\, g(x)^{13}
-= \sum_{\substack{m_0+\dots+m_{12}=k \\ 0 \le m_r \le 4}}
-  \prod_{r=0}^{12} \binom{4}{m_r} \frac{4!}{(4-m_r)!}.
-$$</div>
-<p>The upper bound <span class="math">\(m_r \le 4\)</span> is enforced automatically because <span class="math">\(g\)</span> has
-no terms above degree 4. What was a constrained nested sum over
-13-tuples is now a single coefficient extraction from a fixed
-degree-52 polynomial.</p>
-<p>Putting the pieces together:</p>
-<div class="math">$$
-P(\text{win})
-= \sum_{k=0}^{52} (-1)^k \frac{(52-k)!}{52!}\, [x^k]\, g(x)^{13}.
-$$</div>
-<h2 id="sanity-check-the-single-suit-deck">Sanity Check: the Single-Suit Deck</h2>
-<p>Strip the deck down to a single suit: 13 distinct cards, one per rank.
-Now <span class="math">\(f(m) = 1\)</span> for <span class="math">\(m \in \{0, 1\}\)</span>, so <span class="math">\(g(x) = 1 + x\)</span> and <span class="math">\([x^k](1 +
-x)^{13} = \binom{13}{k}\)</span>. The formula collapses to</p>
-<div class="math">$$
-P(\text{win}) = \sum_{k=0}^{13} (-1)^k \binom{13}{k} \frac{(13-k)!}{13!}
-             = \sum_{k=0}^{13} \frac{(-1)^k}{k!} \to \frac{1}{e}.
-$$</div>
-<p>That is the classical derangement probability. Enumeration Solitaire
-with a full 52-card deck is the natural four-copy generalization: same
-inclusion-exclusion skeleton, but with a richer per-rank contribution
-polynomial than <span class="math">\(1 + x\)</span>.</p>
-<h2 id="the-answer">The Answer</h2>
-<p>Before turning the crank, notice what the final formula is really
-gluing together. The problem mixes two different combinatorial pieces:</p>
-<ul>
-<li><span class="math">\(g(x)^{13}\)</span> enumerates <em>how</em> <span class="math">\(k\)</span> matches can be distributed across
-  the 13 ranks (with each rank contributing between 0 and 4 matches).</li>
-<li><span class="math">\((52 - k)! / 52!\)</span> is the probability that any <em>particular</em> set of
-  <span class="math">\(k\)</span> matches all happen simultaneously.</li>
-</ul>
-<p>Inclusion-exclusion is what stitches them together with the
-alternating sign. The generating function collapses the first piece
-from a nested 13-tuple sum into "expand a polynomial and read off a
-coefficient." The second piece is a scalar weight applied per degree.
-So unlike the Polya <em>change for a dollar</em> setup, there is no single
-generating function whose coefficient is the answer. There is a
-polynomial to expand and then a 53-term weighted sum to take. That
-sum is the last unavoidable step.</p>
-<p>Concretely: expand <span class="math">\(g(x)^{13}\)</span> into its 53 coefficients <span class="math">\(c_0, c_1,
-\dots, c_{52}\)</span>, then compute</p>
-<div class="math">$$
-P(\text{win}) = \sum_{k=0}^{52} (-1)^k \frac{(52-k)!}{52!}\, c_k.
-$$</div>
-<p>Wolfram Alpha is not much help here. It happily expands the
-polynomial if you ask for</p>
-<div class="highlight"><pre><span></span><code>expand (1 + 16 x + 72 x^2 + 96 x^3 + 24 x^4)^13
-</code></pre></div>
-
-<p>and gives you all 53 coefficients, but its free interface will not
-evaluate the surrounding sum: <code>SeriesCoefficient</code> and <code>Coefficient</code>
-are Wolfram Language functions, and the natural-language front-end
-refuses to run them inside a <code>sum[...]</code>.</p>
-<p>Five lines of Python with <code>sympy</code> does the whole thing:</p>
-<div class="highlight"><pre><span></span><code><span class="kn">from</span> <span class="nn">math</span> <span class="kn">import</span> <span class="n">factorial</span>
-<span class="kn">from</span> <span class="nn">sympy</span> <span class="kn">import</span> <span class="n">symbols</span><span class="p">,</span> <span class="n">expand</span><span class="p">,</span> <span class="n">Poly</span>
-
-<span class="n">x</span> <span class="o">=</span> <span class="n">symbols</span><span class="p">(</span><span class="s1">&#39;x&#39;</span><span class="p">)</span>
-<span class="n">g</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">+</span> <span class="mi">16</span><span class="o">*</span><span class="n">x</span> <span class="o">+</span> <span class="mi">72</span><span class="o">*</span><span class="n">x</span><span class="o">**</span><span class="mi">2</span> <span class="o">+</span> <span class="mi">96</span><span class="o">*</span><span class="n">x</span><span class="o">**</span><span class="mi">3</span> <span class="o">+</span> <span class="mi">24</span><span class="o">*</span><span class="n">x</span><span class="o">**</span><span class="mi">4</span>
-<span class="n">coeffs</span> <span class="o">=</span> <span class="n">Poly</span><span class="p">(</span><span class="n">expand</span><span class="p">(</span><span class="n">g</span><span class="o">**</span><span class="mi">13</span><span class="p">),</span> <span class="n">x</span><span class="p">)</span><span class="o">.</span><span class="n">all_coeffs</span><span class="p">()[::</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>  <span class="c1"># c_0, ..., c_52</span>
-<span class="n">p</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span><span class="o">**</span><span class="n">k</span> <span class="o">*</span> <span class="n">factorial</span><span class="p">(</span><span class="mi">52</span> <span class="o">-</span> <span class="n">k</span><span class="p">)</span> <span class="o">*</span> <span class="n">c</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">coeffs</span><span class="p">))</span> <span class="o">/</span> <span class="n">factorial</span><span class="p">(</span><span class="mi">52</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">p</span><span class="p">))</span>  <span class="c1"># 0.016232838...</span>
-</code></pre></div>
-
-<p>Either route gives an exact rational with a lot of digits; the decimal
-value is</p>
-<div class="math">$$
-P(\text{win}) \approx 0.01623,
-$$</div>
-<p>or about <strong>1.623%</strong>.</p>
-<p>Two sanity checks. The Poisson heuristic <span class="math">\(e^{-4} \approx 0.0183\)</span>
-overshoots slightly (the events are positively correlated in
-aggregate: once one card of a rank has appeared without matching, its
-remaining copies are slightly more likely to hit a later slot for
-that rank, which reduces the survival probability). A Monte Carlo run
-of 2,000,000 simulated deals gives an empirical win rate of about
-<span class="math">\(0.01633\)</span>, matching to three significant figures.</p>
-<p>Successive games are independent, so the number of games until the
-first win is geometric with success probability <span class="math">\(\approx 0.01623\)</span>. On
-average you play about <span class="math">\(1 / 0.01623 \approx 61.6\)</span> games before winning
-once. Bring a book.</p>
-<h2 id="what-it-teaches">What It Teaches</h2>
-<p>Enumeration Solitaire is a good showcase for two techniques that pair
-well:</p>
-<ul>
-<li><strong>Inclusion-exclusion</strong> for "probability that <em>none</em> of these
-  correlated events occur." The moment you write down <span class="math">\(P(\bigcap
-  A_i^c) = \sum (-1)^k S_k\)</span>, the problem becomes: what is <span class="math">\(S_k\)</span>?</li>
-<li><strong>Generating functions</strong> for constrained sums over tuples. Whenever
-  a sum runs over <span class="math">\((m_0, \dots, m_{n-1})\)</span> with <span class="math">\(\sum m_r = k\)</span> and
-  per-coordinate bounds, packaging the per-coordinate contribution
-  into a polynomial and reading off a coefficient of a product
-  usually beats brute enumeration.</li>
-</ul>
-<p>The whole solution fits on one page, and the classical derangement
-problem falls out as the degenerate case. Not bad for a game whose
-rules fit in a tweet.</p>
-<h2 id="references">References</h2>
-<ul>
-<li>Our wiki notes:
-  <a href="https://charlesreid1.com/wiki/Enumeration_Solitaire">Enumeration Solitaire</a></li>
-<li><a href="https://web.archive.org/web/20240222120450/https://fivethirtyeight.com/features/can-you-deal-with-these-card-game-puzzles/">Can You Deal With These Card Game Puzzles?</a>,
-  the original FiveThirtyEight Riddler column (archived)</li>
-<li>Related: <a href="https://charlesreid1.com/wiki/Baby_Poker">Baby Poker</a>, the
-  other puzzle from the same column</li>
-</ul>
-<script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
-    var align = "center",
-        indent = "0em",
-        linebreak = "false";
-
-    if (false) {
-        align = (screen.width < 768) ? "left" : align;
-        indent = (screen.width < 768) ? "0em" : indent;
-        linebreak = (screen.width < 768) ? 'true' : linebreak;
-    }
-
-    var mathjaxscript = document.createElement('script');
-    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
-    mathjaxscript.type = 'text/javascript';
-    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
-
-    var configscript = document.createElement('script');
-    configscript.type = 'text/x-mathjax-config';
-    configscript[(window.opera ? "innerHTML" : "text")] =
-        "MathJax.Hub.Config({" +
-        "    config: ['MMLorHTML.js']," +
-        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
-        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
-        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
-        "    displayAlign: '"+ align +"'," +
-        "    displayIndent: '"+ indent +"'," +
-        "    showMathMenu: true," +
-        "    messageStyle: 'normal'," +
-        "    tex2jax: { " +
-        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
-        "        displayMath: [ ['$$','$$'] ]," +
-        "        processEscapes: true," +
-        "        preview: 'TeX'," +
-        "    }, " +
-        "    'HTML-CSS': { " +
-        "        availableFonts: ['STIX', 'TeX']," +
-        "        preferredFont: 'STIX'," +
-        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
-        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
-        "    }, " +
-        "}); " +
-        "if ('default' !== 'default') {" +
-            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-        "}";
-
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
-}
-</script></div>
-
-    </div>
-</div>
-
-<div class="v20"></div>
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="tags">
-            <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/probability.html">probability</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/combinatorics.html">combinatorics</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/inclusion-exclusion.html">inclusion exclusion</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/generating-functions.html">generating functions</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/derangements.html">derangements</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/riddler.html">riddler</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/python.html">python</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/puzzles.html">puzzles</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/cards.html">cards</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/mathematics.html">mathematics</a>
-                    &nbsp;&nbsp;
-        </div>
-
-    </div>
-</div>
-
-
-<div class="v200"></div>
-  	            	</article>
 
 <div class="row">
     <div class="col-md-4 col-centered" style="text-align: center;">
@@ -1687,6 +1566,9 @@ rules fit in a tweet.</p>
 
             <h2>December 2026</h2>
 
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/ghost-cluster-a-slurm-on-aws-simulator.html">Ghost Cluster: A Slurm on AWS Simulator</a>
+            </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/advent-of-code-2026-day-3-stones.html">Advent of Code 2026: Day 3: Stones</a>
             </p>

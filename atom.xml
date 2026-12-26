@@ -1,5 +1,293 @@
 <?xml version="1.0" encoding="utf-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom"><title>charlesreid1</title><link href="https://charlesreid1.github.io/" rel="alternate"/><link href="https://charlesreid1.github.io/atom.xml" rel="self"/><id>https://charlesreid1.github.io/</id><updated>2026-12-16T23:45:00-08:00</updated><entry><title>Advent of Code 2026: Day 3: Stones</title><link href="https://charlesreid1.github.io/advent-of-code-2026-day-3-stones.html" rel="alternate"/><published>2026-12-16T23:45:00-08:00</published><updated>2026-12-16T23:45:00-08:00</updated><author><name>charlesreid1</name></author><id>tag:charlesreid1.github.io,2026-12-16:/advent-of-code-2026-day-3-stones.html</id><summary type="html">&lt;p&gt;For Advent of Code 2026 Day 3, I wrote
+<feed xmlns="http://www.w3.org/2005/Atom"><title>charlesreid1</title><link href="https://charlesreid1.github.io/" rel="alternate"/><link href="https://charlesreid1.github.io/atom.xml" rel="self"/><id>https://charlesreid1.github.io/</id><updated>2026-12-26T12:00:00-08:00</updated><entry><title>Ghost Cluster: A Slurm on AWS Simulator</title><link href="https://charlesreid1.github.io/ghost-cluster-a-slurm-on-aws-simulator.html" rel="alternate"/><published>2026-12-26T12:00:00-08:00</published><updated>2026-12-26T12:00:00-08:00</updated><author><name>charlesreid1</name></author><id>tag:charlesreid1.github.io,2026-12-26:/ghost-cluster-a-slurm-on-aws-simulator.html</id><summary type="html">&lt;div class="toc"&gt;&lt;span class="toctitle"&gt;Table of Contents&lt;/span&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a href="#summary"&gt;Summary&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#the-simulated-cluster"&gt;The Simulated Cluster&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#calm-day"&gt;Calm Day&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#spot-capacity-crunch"&gt;Spot Capacity Crunch&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#slow-boots-and-a-short-resumetimeout"&gt;Slow Boots and a Short ResumeTimeout&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#flaky-user-data"&gt;Flaky User Data&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#job-burst-after-a-quiet-night"&gt;Job Burst After a Quiet Night&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#code"&gt;Code&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#references"&gt;References&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/div&gt;
+&lt;h1 id="summary"&gt;Summary&lt;/h1&gt;
+&lt;p&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/"&gt;Ghost Cluster&lt;/a&gt; is a web
+page that simulates the &lt;a href="https://slurm.schedmd.com/"&gt;Slurm&lt;/a&gt; cluster from
+the five-part Slurm on AWS series, where the worker nodes are EC2
+(Amazon's virtual machine service) instances that get created when jobs
+need them and terminated when the jobs are done:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html"&gt;Part 1&lt;/a&gt; - how Slurm is made to think it lives in a data center&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html"&gt;Part 2&lt;/a&gt; - storage: the login node, the shared filesystem, the scratch filesystem, and …&lt;/li&gt;&lt;/ul&gt;</summary><content type="html">&lt;div class="toc"&gt;&lt;span class="toctitle"&gt;Table of Contents&lt;/span&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a href="#summary"&gt;Summary&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#the-simulated-cluster"&gt;The Simulated Cluster&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#calm-day"&gt;Calm Day&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#spot-capacity-crunch"&gt;Spot Capacity Crunch&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#slow-boots-and-a-short-resumetimeout"&gt;Slow Boots and a Short ResumeTimeout&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#flaky-user-data"&gt;Flaky User Data&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#job-burst-after-a-quiet-night"&gt;Job Burst After a Quiet Night&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#code"&gt;Code&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="#references"&gt;References&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/div&gt;
+&lt;h1 id="summary"&gt;Summary&lt;/h1&gt;
+&lt;p&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/"&gt;Ghost Cluster&lt;/a&gt; is a web
+page that simulates the &lt;a href="https://slurm.schedmd.com/"&gt;Slurm&lt;/a&gt; cluster from
+the five-part Slurm on AWS series, where the worker nodes are EC2
+(Amazon's virtual machine service) instances that get created when jobs
+need them and terminated when the jobs are done:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html"&gt;Part 1&lt;/a&gt; - how Slurm is made to think it lives in a data center&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html"&gt;Part 2&lt;/a&gt; - storage: the login node, the shared filesystem, the scratch filesystem, and S3&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html"&gt;Part 3&lt;/a&gt; - starting up the controller and the workers, the machine image, and instance types for many partitions&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html"&gt;Part 4&lt;/a&gt; - the scripts that glue Slurm to the EC2 API&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html"&gt;Part 5&lt;/a&gt; - the cluster itself: partitions, instance types, and node pools&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;The simulator runs the Slurm controller daemon, slurmctld, with power
+saving turned on, the four controller scripts from Part 4, and an EC2
+that boots instances slowly, throttles API (application programming
+interface) calls, runs out of spot capacity, and takes spot instances
+back. A grid of 192 lights shows every node of the Part 5 cluster as
+the controller sees the node, and five presets each replay one day of
+trouble on AWS.&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;amp;preset=calm&amp;amp;seed=CALM-DAY-1104&amp;amp;speed=600"&gt;&lt;img alt="The Run and Node Lights panels at 12:30 on the calm day, with 27 of the 192 nodes running jobs and the rest powered down." src="/images/ghost-cluster-calm-day.png"&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h1 id="the-simulated-cluster"&gt;The Simulated Cluster&lt;/h1&gt;
+&lt;p&gt;The cluster is the layout from &lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html#partitions-and-node-pools"&gt;Part 5, Partitions and Node
+Pools&lt;/a&gt;:
+three partitions and five node pools, with one EC2 instance type per
+pool.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;batch:&lt;/strong&gt; 64 batch-small nodes (m7i.xlarge), 64 batch-medium nodes (m7i.4xlarge), and 32 batch-large nodes (m7i.8xlarge), all spot&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;highmem:&lt;/strong&gt; 16 nodes (r7i.8xlarge, spot)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;ondemand:&lt;/strong&gt; 16 nodes (m7i.4xlarge, on-demand)&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;The simulator models three parts of the cluster:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;slurmctld:&lt;/strong&gt; power saving with ResumeTimeout, &lt;code&gt;SuspendTime&lt;/code&gt;, and &lt;code&gt;SuspendTimeout&lt;/code&gt; (&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#power-saving"&gt;Part 1, Power Saving&lt;/a&gt;), and a scheduler that starts jobs in submit order within each partition and gives each batch job the lowest-&lt;code&gt;Weight&lt;/code&gt; nodes with enough free CPUs. The scheduler leaves out backfill and memory.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Controller scripts:&lt;/strong&gt; slurm_resume.sh and slurm_suspend.sh, which call slurm_scaling.py once per node name; slurm_scaling.py, with boto3 retries and the fallback from spot to on-demand; and slurm_reaper.py, run every 20 minutes, all from &lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html"&gt;Part 4&lt;/a&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;EC2:&lt;/strong&gt; a &lt;code&gt;run_instances&lt;/code&gt; call starts a boot of eight steps: EC2 pending, the operating system boot, and the six worker user data steps of &lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html#worker-user-data"&gt;Part 3, Worker User Data&lt;/a&gt;, which include mounting the filesystems of &lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-2-storage.html#mounts-on-each-machine"&gt;Part 2, Mounts on Each Machine&lt;/a&gt;. Each step takes a random time. A set share of boots hangs in a user data step, a set share of API attempts gets throttled, spot requests fail at a set rate with &lt;code&gt;InsufficientInstanceCapacity&lt;/code&gt;, and running spot instances disappear at a set rate.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;The six lights are the node states that the sinfo command shows, from
+the state diagram in &lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#the-lifecycle-of-a-job"&gt;Part 1, The Lifecycle of a
+Job&lt;/a&gt;: Offline
+is powered down (&lt;code&gt;idle~&lt;/code&gt;), Initializing is powering up (&lt;code&gt;#&lt;/code&gt;),
+Terminating is powering down (&lt;code&gt;%&lt;/code&gt;), Idle and Running are up without and
+with a job, and Error is DOWN. A light shows what slurmctld believes,
+so a node whose spot instance is gone stays green until slurmctld
+stops hearing from the node's slurmd.&lt;/p&gt;
+&lt;p&gt;The page has six bays, switched with the number keys 1 to 6: the run and
+the node lights, the EC2 settings, the Slurm settings, the workload, the
+readouts, and the controller scripts with their logs. Each setting in the
+EC2, Slurm, and workload bays shows a prediction computed from the
+settings alone beside the value measured in the run. The scaling and
+reaper log lines in the logs bay are the print statements of the Part 4
+scripts, and the slurmctld log lines use a Slurm-like format made up
+for the page.&lt;/p&gt;
+&lt;p&gt;The simulation is a discrete-event simulation: the clock jumps from one
+event to the next, and every random draw comes from a generator seeded
+with a name such as &lt;code&gt;CALM-DAY-1104&lt;/code&gt;. A preset and a seed replay the same
+day every time. The page's address holds the bay, the preset, the seed,
+the speed, and every changed setting, so each link below opens the run
+in the screenshots. The clock starts at midnight on 2024-11-04 with every
+node powered down, and at speed 600 a simulated day takes 2.4 minutes.&lt;/p&gt;
+&lt;h1 id="calm-day"&gt;Calm Day&lt;/h1&gt;
+&lt;p&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;amp;preset=calm&amp;amp;seed=CALM-DAY-1104&amp;amp;speed=600"&gt;Calm day preset&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;On average, twenty batch jobs, two highmem jobs, and one ondemand job
+arrive each hour. A job that needs a powered-down node waits for a boot,
+about five minutes, and later jobs land on nodes still idle from earlier
+jobs. One boot in a hundred hangs, and AWS takes back running spot
+instances at 0.02 per instance-hour, so a few nodes go DOWN during the
+day, and the reaper hands each DOWN node back to Slurm within 20
+minutes.&lt;/p&gt;
+&lt;p&gt;The calm day is the day that &lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#the-problem"&gt;Part 1, The
+Problem&lt;/a&gt; describes. The
+node states chart never shows more than 37 of the 192 nodes outside
+Offline, and AWS bills only for the instances behind those nodes. At
+midnight at the end of the day, the readouts bay shows 562 jobs
+submitted and 544 finished, on 481.2 instance-hours:&lt;/p&gt;
+&lt;p&gt;&lt;img alt="The Readouts bay at the end of the calm day: node states over time, throughput, and 481.2 instance-hours split by use." src="/images/ghost-cluster-calm-day-readouts.png"&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Running jobs took 396.9 hours, 82 percent of the instance-hours.&lt;/li&gt;
+&lt;li&gt;Booting took 31.6 hours, 7 percent of the instance-hours.&lt;/li&gt;
+&lt;li&gt;Idling and suspending took 51.9 hours, 11 percent of the instance-hours.&lt;/li&gt;
+&lt;li&gt;Stranded instances behind DOWN or powered-down nodes ran for 0.8 hours.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Most of the idle hours come from &lt;code&gt;SuspendTime=300&lt;/code&gt;: the day has 451
+suspends, and each suspend follows 300 seconds of idling, which adds up
+to 37.6 of the 51.9 idle hours. A shorter &lt;code&gt;SuspendTime&lt;/code&gt; saves money
+between jobs, and a longer &lt;code&gt;SuspendTime&lt;/code&gt; saves boot time when jobs
+arrive in waves (&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#timeouts"&gt;Part 1,
+Timeouts&lt;/a&gt;). The &lt;code&gt;SuspendTime&lt;/code&gt; slider in the
+Slurm bay shows the tradeoff on this day:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;amp;preset=calm&amp;amp;seed=CALM-DAY-1104&amp;amp;speed=600&amp;amp;suspendTime=60"&gt;SuspendTime=60&lt;/a&gt;: 443.4 instance-hours, 16.8 of them idle, and 585 boots&lt;/li&gt;
+&lt;li&gt;SuspendTime=300, the Part 1 value: 481.2 instance-hours, 51.9 of them idle, and 483 boots&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;amp;preset=calm&amp;amp;seed=CALM-DAY-1104&amp;amp;speed=600&amp;amp;suspendTime=1800"&gt;SuspendTime=1800&lt;/a&gt;: 614.8 instance-hours, 202.0 of them idle, and 278 boots&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h1 id="spot-capacity-crunch"&gt;Spot Capacity Crunch&lt;/h1&gt;
+&lt;p&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=scripts&amp;amp;preset=crunch&amp;amp;seed=SPOT-CRUNCH-0412&amp;amp;speed=600"&gt;Spot capacity crunch preset&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Spot instances are spare EC2 capacity sold at a discount, which AWS can
+take back with two minutes' warning (&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-5-partitions-instance-types-and-node-pools.html#spot-and-on-demand-partitions"&gt;Part 5, Spot and On-Demand
+Partitions&lt;/a&gt;).
+In this preset, seven spot &lt;code&gt;run_instances&lt;/code&gt; calls in ten fail with
+&lt;code&gt;InsufficientInstanceCapacity&lt;/code&gt;, AWS takes back running spot instances at
+0.4 per instance-hour, for a mean spot lifetime of 2.5 hours, and batch
+arrivals rise to 30 an hour.&lt;/p&gt;
+&lt;p&gt;slurm_scaling.py retries each failed spot call as on-demand, following
+the flowchart in &lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-scaling-script"&gt;Part 4, The Scaling
+Script&lt;/a&gt;. The
+scaling log in the logs bay shows the fallback in the lines the Part 4
+script prints:&lt;/p&gt;
+&lt;p&gt;&lt;img alt="The Controller Logs panel at 08:59 on the spot capacity crunch day, with batch nodes falling back from spot to on-demand." src="/images/ghost-cluster-spot-crunch-logs.png"&gt;&lt;/p&gt;
+&lt;p&gt;Over the day, 481 of 695 spot requests fall back to on-demand, and 482.7
+of the day's 702.2 instance-hours, 69 percent, run at full price on
+nodes meant for spot.&lt;/p&gt;
+&lt;p&gt;The cluster's scripts ignore the two-minute warning. A worker whose spot
+instance disappears goes silent, and slurmctld waits &lt;code&gt;SlurmdTimeout&lt;/code&gt;
+(the slurm.conf setting for how long slurmctld waits to hear from a
+slurmd, 300 seconds in the simulation), then sets the node DOWN and
+requeues the node's jobs, which start over from the beginning. The
+reaper hands the DOWN node back to Slurm at its next run (&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-reaper"&gt;Part 4, The
+Reaper&lt;/a&gt;).&lt;/p&gt;
+&lt;p&gt;An on-demand instance is never taken back, so the fallback also shields
+jobs from the reclaim rate. &lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=readouts&amp;amp;preset=crunch&amp;amp;seed=SPOT-CRUNCH-0412&amp;amp;speed=600&amp;amp;icePct=0"&gt;Setting spot capacity failures to 0
+percent&lt;/a&gt;
+puts every batch and highmem node on spot, and the same 782 jobs see 404
+reclaims in place of 52 and 483 requeues in place of 66. Every requeued
+job starts over, so the jobs take 930.4 hours of running time in place
+of 576.1, and the day's total climbs to 1,112.9 instance-hours. At
+midnight, the mean wait for jobs started in the last hour is 17.9
+minutes, against 6.8 minutes with the crunch.&lt;/p&gt;
+&lt;h1 id="slow-boots-and-a-short-resumetimeout"&gt;Slow Boots and a Short ResumeTimeout&lt;/h1&gt;
+&lt;p&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;amp;preset=slowboot&amp;amp;seed=SLOW-BOOT-0900&amp;amp;speed=600"&gt;Slow boots, short ResumeTimeout preset&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;ResumeTimeout is the time a resumed node has to register with
+slurmctld, and Part 1 sets ResumeTimeout=900, 15 minutes. In this
+preset, boots average seven minutes and ResumeTimeout is 480 seconds.
+The Slurm bay draws the day's boot times against the deadline:&lt;/p&gt;
+&lt;p&gt;&lt;img alt="Boot times against a 480-second ResumeTimeout on the slow boots day, with 19.2 percent of resumes ending DOWN." src="/images/ghost-cluster-slow-boots.png"&gt;&lt;/p&gt;
+&lt;p&gt;The predicted boot time has a mean of 420 seconds and a 99th percentile
+of 616 seconds, so the 480-second deadline cuts through the middle of
+the spread. The prediction from the settings is that 19.5 percent of
+resumes end DOWN: 18.7 percent from slow boots, 1.0 percent from hung
+boots, and none from failed scripts. The run measures 19.2 percent.&lt;/p&gt;
+&lt;p&gt;A node that misses the deadline goes DOWN, and slurmctld requeues the
+node's job onto another powered-down node, which starts another
+seven-minute boot. The late instance keeps booting, and in this
+simulation slurmctld keeps the node DOWN when the instance's slurmd
+registers, so the instance runs stranded until the reaper's next run. By
+midnight the reaper has handed back 121 nodes, after 9.6 minutes DOWN on
+average (the prediction is 10 minutes, half the 20-minute cron interval),
+and stranded instances have run for 18.2 hours, against 0.8 hours on the
+calm day.&lt;/p&gt;
+&lt;p&gt;A ResumeTimeout that is too short turns every slow boot into a down
+node for the reaper to clean up (&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-1-faking-a-data-center.html#timeouts"&gt;Part 1,
+Timeouts&lt;/a&gt;). &lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;amp;preset=slowboot&amp;amp;seed=SLOW-BOOT-0900&amp;amp;speed=600&amp;amp;resumeTimeout=900"&gt;Moving the slider back to 900
+seconds&lt;/a&gt;
+leaves 4 resume timeouts in 495 resumes and 0.4 stranded hours.
+Shorter boots also cut the resume timeouts. The worker machine image
+from &lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html#machine-image"&gt;Part 3, Machine
+Image&lt;/a&gt; comes with
+Slurm and the job software already installed, so a new worker registers
+within a few minutes of &lt;code&gt;run_instances&lt;/code&gt;.&lt;/p&gt;
+&lt;h1 id="flaky-user-data"&gt;Flaky User Data&lt;/h1&gt;
+&lt;p&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;amp;preset=flaky&amp;amp;seed=FLAKY-BOOT-2187&amp;amp;speed=600"&gt;Flaky user data preset&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;The worker user data is the script that runs on each new worker at first
+boot and joins the instance to the cluster in six steps (&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-3-controllers-and-workers.html#worker-user-data"&gt;Part 3, Worker
+User Data&lt;/a&gt;). In this
+preset, one boot in five stalls in one of the six steps. EC2 reports the
+instance running, slurm_scaling.log shows the &lt;code&gt;started&lt;/code&gt; line, and no log
+line marks the stall. The node sits in Initializing until
+ResumeTimeout runs out, goes DOWN, and the hung instance keeps running
+until the reaper hands the node back and slurm_suspend.sh terminates the
+instance.&lt;/p&gt;
+&lt;p&gt;Clicking a light opens the node's history in the Node History panel. At
+12:15, batch-small012 is on its third hung boot in a row:&lt;/p&gt;
+&lt;p&gt;&lt;img alt="Fault counts and the node history of batch-small012 at 12:15, on its third hung boot in a row." src="/images/ghost-cluster-flaky-user-data.png"&gt;&lt;/p&gt;
+&lt;p&gt;The node's second hung instance, started at 11:05, stalled in the
+slurm.conf step. slurmctld set the node DOWN at 11:20 when
+ResumeTimeout ran out, the reaper's 11:40 run handed the node back
+with &lt;code&gt;State=POWER_DOWN_FORCE&lt;/code&gt;, and the node was powered down by 11:41.
+A job resumed the node at 12:00, and the third instance stalled in the
+last step, which starts slurmd and runs scontrol update.&lt;/p&gt;
+&lt;p&gt;Nothing reports a failed resume back to slurmctld, so every failure ends
+up on the ResumeTimeout path (&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#resume-and-suspend-scripts"&gt;Part 4, Resume and Suspend
+Scripts&lt;/a&gt;).
+Over the day, the
+preset has 116 resume timeouts and 18.6 stranded instance-hours. A hung
+boot holds an instance for the 15 minutes of ResumeTimeout, then until
+the reaper's next run, and the reaper interval in the Slurm bay sets the
+second wait (&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-reaper"&gt;Part 4, The
+Reaper&lt;/a&gt;):&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;amp;preset=flaky&amp;amp;seed=FLAKY-BOOT-2187&amp;amp;speed=600&amp;amp;reaperMin=5"&gt;Every 5 minutes&lt;/a&gt;: 2.4 minutes DOWN on average and 4.5 stranded hours&lt;/li&gt;
+&lt;li&gt;Every 20 minutes, the Part 4 cron line: 9.5 minutes DOWN on average and 18.6 stranded hours&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=slurm&amp;amp;preset=flaky&amp;amp;seed=FLAKY-BOOT-2187&amp;amp;speed=600&amp;amp;reaperMin=60"&gt;Every 60 minutes&lt;/a&gt;: 31.4 minutes DOWN on average and 58.8 stranded hours&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h1 id="job-burst-after-a-quiet-night"&gt;Job Burst After a Quiet Night&lt;/h1&gt;
+&lt;p&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;amp;preset=burst&amp;amp;seed=QUIET-NIGHT-0700&amp;amp;speed=60"&gt;Job burst after a quiet night preset&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;About one job an hour arrives overnight, so by morning every node is
+powered down. At 07:00 a user submits 160 four-CPU batch jobs, and EC2
+throttles half of all API attempts. The preset opens at 06:55, with the
+night already simulated. slurmctld runs slurm_resume.sh once, with the
+names of 88 powered-down nodes in one hostlist, and slurm_resume.sh
+calls slurm_scaling.py for the names one after another (&lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#resume-and-suspend-scripts"&gt;Part 4, Resume
+and Suspend
+Scripts&lt;/a&gt;).
+At 07:05 the scripts bay shows 58 names still waiting:&lt;/p&gt;
+&lt;p&gt;&lt;img alt="The controller scripts mimic diagram at 07:05 on the job burst day, with 58 node names waiting for slurm_scaling.py." src="/images/ghost-cluster-job-burst-scripts.png"&gt;&lt;/p&gt;
+&lt;p&gt;slurm_scaling.py makes three EC2 calls per name: two
+&lt;code&gt;describe_instances&lt;/code&gt; calls and one &lt;code&gt;run_instances&lt;/code&gt; call. boto3, the AWS
+SDK (software development kit) for Python, retries a throttled attempt
+after a random backoff and gives up after the fifth throttled attempt,
+the &lt;code&gt;max_attempts&lt;/code&gt; setting in &lt;a href="https://charlesreid1.github.io/slurm-on-aws-part-4-the-scaling-scripts.html#the-scaling-script"&gt;Part 4, The Scaling
+Script&lt;/a&gt;. The EC2
+bay predicts the cost of a 50 percent throttle rate:&lt;/p&gt;
+&lt;p&gt;&lt;img alt="Predicted seconds per node name against the API throttle rate, set at 50 percent on the job burst day." src="/images/ghost-cluster-job-burst-throttling.png"&gt;&lt;/p&gt;
+&lt;p&gt;Each name takes 7.68 seconds by the prediction and 7.49 seconds in the
+run, so 88 names take about 11.3 minutes. One name in eleven (9.09
+percent) fails outright when one of the name's three calls runs out of
+attempts, and the failed name starts no instance.&lt;/p&gt;
+&lt;p&gt;ResumeTimeout counts from the resume request, so the names at the end
+of the hostlist spend 11 of their 15 minutes waiting for
+slurm_scaling.py to reach them, which leaves about four minutes for a
+five-minute boot. At 07:15, 900 seconds after the request, 23 nodes go
+DOWN together:&lt;/p&gt;
+&lt;p&gt;&lt;img alt="The Node Lights panel at 07:16 on the job burst day, with 23 nodes DOWN after ResumeTimeout." src="/images/ghost-cluster-job-burst-lights.png"&gt;&lt;/p&gt;
+&lt;p&gt;Eleven of the 23 DOWN nodes are names whose slurm_scaling.py gave up
+and started no instance, scattered through batch-small. The other
+twelve, eleven of them in batch-medium, come from the end of the
+hostlist and had not registered by 07:15. The reaper's 07:20 run hands
+all 23 nodes back to Slurm, and the waiting jobs start on other nodes.
+The readouts bay at 08:00 shows a mean wait of 15.3 minutes for the jobs
+that started in the last hour. &lt;a href="https://charlesreid1.github.io/ghost-cluster/#bay=cluster&amp;amp;preset=burst&amp;amp;seed=QUIET-NIGHT-0700&amp;amp;speed=60&amp;amp;apiPct=2"&gt;With the throttle rate at 2
+percent&lt;/a&gt;,
+the calm day's rate, the same burst loses no nodes to ResumeTimeout,
+and the mean wait at 08:00 drops to 6.6 minutes.&lt;/p&gt;
+&lt;h1 id="code"&gt;Code&lt;/h1&gt;
+&lt;p&gt;The code is at
+&lt;a href="https://github.com/charlesreid1/ghost-cluster"&gt;github.com/charlesreid1/ghost-cluster&lt;/a&gt;,
+under the MIT license. The page is plain JavaScript with no build step,
+and the page makes no network requests, because the fonts are embedded
+in the stylesheet.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;sim.js:&lt;/strong&gt; the discrete-event simulation of slurmctld, the four controller scripts, and EC2&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;cluster.js:&lt;/strong&gt; the Part 5 node pools and partitions, the workload, the boot steps, the settings, and the five presets&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;predict.js:&lt;/strong&gt; the predictions computed from the settings alone&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;app.js:&lt;/strong&gt; the six bays around one simulation&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;The tests run in Node with &lt;code&gt;node test/test.js&lt;/code&gt; and check determinism (a
+preset and a seed give the same event log twice), the node state
+machine, the spot fallback and retries of slurm_scaling.py, and each
+reaper rule of Part 4.&lt;/p&gt;
+&lt;h1 id="references"&gt;References&lt;/h1&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href="https://charlesreid1.github.io/ghost-cluster/"&gt;Ghost Cluster&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://slurm.schedmd.com/power_save.html"&gt;Slurm Power Saving Guide&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://slurm.schedmd.com/slurm.conf.html"&gt;slurm.conf man page&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-spot-instances.html"&gt;EC2 spot instances&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/retries.html"&gt;boto3 retries&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</content><category term="Computer Science"/><category term="slurm"/><category term="aws"/><category term="hpc"/><category term="ec2"/><category term="javascript"/></entry><entry><title>Advent of Code 2026: Day 3: Stones</title><link href="https://charlesreid1.github.io/advent-of-code-2026-day-3-stones.html" rel="alternate"/><published>2026-12-16T23:45:00-08:00</published><updated>2026-12-16T23:45:00-08:00</updated><author><name>charlesreid1</name></author><id>tag:charlesreid1.github.io,2026-12-16:/advent-of-code-2026-day-3-stones.html</id><summary type="html">&lt;p&gt;For Advent of Code 2026 Day 3, I wrote
 &lt;a href="https://github.com/charlesreid1/aoc26/tree/main/Day-03/Stones"&gt;two programs&lt;/a&gt;
 in &lt;a href="https://github.com/zphixon/stones"&gt;Stones&lt;/a&gt;, with 932 commands for part 1
 and 1,653 commands for part 2. They are the first programs in this series
@@ -28346,185 +28634,4 @@ Problem 502.&lt;/p&gt;
     (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
     (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
 }
-&lt;/script&gt;</content><category term="Mathematics"/><category term="computer science"/><category term="mathematics"/><category term="project euler"/><category term="combinatorics"/><category term="generating functions"/></entry><entry><title>Project Euler Problem 1</title><link href="https://charlesreid1.github.io/project-euler-problem-1.html" rel="alternate"/><published>2017-07-22T09:00:00-07:00</published><updated>2017-07-22T09:00:00-07:00</updated><author><name>charlesreid1</name></author><id>tag:charlesreid1.github.io,2017-07-22:/project-euler-problem-1.html</id><summary type="html">&lt;h1 id="table-of-contents"&gt;Table of Contents&lt;/h1&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;a href="#pe1-problem"&gt;Overview: The Problem&lt;/a&gt;&lt;/li&gt;
-&lt;li&gt;&lt;a href="#pe1-why"&gt;Why This Problem?&lt;/a&gt;&lt;/li&gt;
-&lt;li&gt;&lt;a href="#pe1-deeper"&gt;Going Deeper: An Example&lt;/a&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;&lt;a name="pe1-problem"&gt;&lt;/a&gt;&lt;/p&gt;
-&lt;h1 id="overview-the-problem"&gt;Overview: The Problem&lt;/h1&gt;
-&lt;p&gt;Project Euler is a website that provides mathematically-oriented programming problems.
-There are many (over 500) and they are a rich source of profound mathematical insights.&lt;/p&gt;
-&lt;p&gt;I have been considering a writeup that goes deep into a particular problem,
-so why not do it with problem 1?&lt;/p&gt;
-&lt;p&gt;Problem 1 of Project Euler asks:&lt;/p&gt;
-&lt;blockquote&gt;
-Find the sum of all the multiples of 3 or 5 below 1000.
-&lt;/blockquote&gt;
-
-&lt;p&gt;It is a pretty simple task - one of the first things covered in a decent programming course
-is the …&lt;/p&gt;</summary><content type="html">&lt;h1 id="table-of-contents"&gt;Table of Contents&lt;/h1&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;a href="#pe1-problem"&gt;Overview: The Problem&lt;/a&gt;&lt;/li&gt;
-&lt;li&gt;&lt;a href="#pe1-why"&gt;Why This Problem?&lt;/a&gt;&lt;/li&gt;
-&lt;li&gt;&lt;a href="#pe1-deeper"&gt;Going Deeper: An Example&lt;/a&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;&lt;a name="pe1-problem"&gt;&lt;/a&gt;&lt;/p&gt;
-&lt;h1 id="overview-the-problem"&gt;Overview: The Problem&lt;/h1&gt;
-&lt;p&gt;Project Euler is a website that provides mathematically-oriented programming problems.
-There are many (over 500) and they are a rich source of profound mathematical insights.&lt;/p&gt;
-&lt;p&gt;I have been considering a writeup that goes deep into a particular problem,
-so why not do it with problem 1?&lt;/p&gt;
-&lt;p&gt;Problem 1 of Project Euler asks:&lt;/p&gt;
-&lt;blockquote&gt;
-Find the sum of all the multiples of 3 or 5 below 1000.
-&lt;/blockquote&gt;
-
-&lt;p&gt;It is a pretty simple task - one of the first things covered in a decent programming course
-is the assortment of mathematical operators, including the modular operator and multiplication
-operator, useful here.&lt;/p&gt;
-&lt;p&gt;This problem is also a familiar problem in another guise - any computer science student
-who has solved a variant of the fizz buzz problem will recognize this task 
-(in the fizz buzz problem, you print fizz every time a number is divisible by 3
-and buzz every time it is divisible by 5, etc.)&lt;/p&gt;
-&lt;p&gt;It is a deceptively simple problem. In fact, it is so easy to solve with a computer
-that you almost lose a sense of what the manual process would look like.
-How might we perform this task by hand? &lt;/p&gt;
-&lt;p&gt;Finally, it is an example of a problem in which we are trying to find 
-the number of outcomes of several classes of events, and some of the events
-are labeled with both classes. This means it will be important to learn and apply
-the Inclusion-Exclusion Principle. (Fortunately, this principle is fairly 
-straightforward to apply.)&lt;/p&gt;
-&lt;p&gt;We will get to the algorithm to counting these factors by hand, and handling 
-more complicated constraints as well, but first I'll address why this problem - 
-this task - was deemed important enough to be the very first step that nearly 
-everyone takes on their epic (or... not so epic) Project Euler journey.&lt;/p&gt;
-&lt;p&gt;&lt;a name="pe1-why"&gt;&lt;/a&gt;&lt;/p&gt;
-&lt;h1 id="why-this-problem"&gt;Why This Problem?&lt;/h1&gt;
-&lt;p&gt;The central task in this problem is to find multiples of a number &lt;span class="math"&gt;\(k\)&lt;/span&gt;,
-and count them. The task is simple enough (unlike later Project Euler questions,
-which can be downright &lt;i&gt;frightening&lt;/i&gt; at times), but still requires 
-knowledge of loops, operators, and basic algorithm design. It's no litmus test
-for whether you can solve Problem 100, but it gets you started.&lt;/p&gt;
-&lt;p&gt;The task at the heart of this problem - iterating through a list of multiples
-of a number - is at the heart of the Sieve of Eratosthenes algorithm, 
-which in turn is at the heart of applied number theory. While it may 
-not be the algorithm applied in practice, it is the first and most important
-algorithm number theorists learn.&lt;/p&gt;
-&lt;p&gt;It's also a first lesson in the subtleties of Project Euler problems - 
-the eager but naive algorithm designer will count all multiples of 3,
-then all multiples of 5, forgetting that some repeat.&lt;/p&gt;
-&lt;p&gt;&lt;img alt="Project Euler Fail" style="width: 150px;" src="/images/pe-fail.png" /&gt;&lt;/p&gt;
-&lt;p&gt;Welcome to Project Euler.&lt;/p&gt;
-&lt;p&gt;&lt;a name="pe1-deeper"&gt;&lt;/a&gt;&lt;/p&gt;
-&lt;h1 id="going-deeper-an-example"&gt;Going Deeper: An Example&lt;/h1&gt;
-&lt;p&gt;It's true that this problem seems a bit boring on its face. But let's dive deeper. Suppose I asked you to find the number of multiples of the integers 3 and 4, but not the integer 5, below 2,001 - and to do so without explicitly enumerating them with a computer.&lt;/p&gt;
-&lt;p&gt;To do this, we can express the problem in set notation. We have three sets, A, B, C, containing multiples of 3, 4, and 5, respectively. In set theory language, we wish to find &lt;/p&gt;
-&lt;div class="math"&gt;$$
-( A \bigcup B ) \backslash C
-$$&lt;/div&gt;
-&lt;p&gt;We can start by counting the sets A and B, as well as accounting for &lt;span class="math"&gt;\(A \bigcap B\)&lt;/span&gt; (numbers that are multiples of both a and b).&lt;/p&gt;
-&lt;p&gt;Next, we can count &lt;span class="math"&gt;\(A \bigcap C\)&lt;/span&gt; and &lt;span class="math"&gt;\(B \bigcap C\)&lt;/span&gt;, which are the multiples of a and b that we counted that we should not have because they are multiples of c. &lt;/p&gt;
-&lt;p&gt;Finally, we cannot forget &lt;span class="math"&gt;\(A \bigcap B \bigcap C\)&lt;/span&gt; - numbers that have a, b, and c as multiples. This case is a bit tricky. Any item that is in &lt;span class="math"&gt;\(A \bigcap B \bigcap C\)&lt;/span&gt; has already been removed - twice. The first time was when it was removed because it was in &lt;span class="math"&gt;\(A \bigcap C\)&lt;/span&gt;, and the second time was when it was removed because it was in &lt;span class="math"&gt;\(B \bigcap C\)&lt;/span&gt;. Therefore, we must add each of these items back in, to account for the double-removal and ensure these items are only removed once.&lt;/p&gt;
-&lt;p&gt;So we will add the items in &lt;span class="math"&gt;\(A \bigcap B \bigcap C\)&lt;/span&gt; back into the final set.&lt;/p&gt;
-&lt;p&gt;Visually representing A, B, and C with a Venn diagram,&lt;/p&gt;
-&lt;p&gt;&lt;img alt="Project Euler Problem 1 Venn Diagram" style="background-color: #ddd; width: 500px;" src="/images/pe-venn.png" /&gt;&lt;/p&gt;
-&lt;p&gt;To get back to the problem at hand, we can compute the size of these sets using the floor function. For example, the cardinality of A is:&lt;/p&gt;
-&lt;div class="math"&gt;$$
-\mbox{card}(A) = \mbox{floor}\left( \frac{2001}{3} \right) = 667
-$$&lt;/div&gt;
-&lt;div class="math"&gt;$$
-\mbox{card}(B) = \mbox{floor}\left( \frac{2001}{4} \right) = 500
-$$&lt;/div&gt;
-&lt;p&gt;Next, we subtract the duplicates (numbers with both A and B as factors):&lt;/p&gt;
-&lt;div class="math"&gt;$$
-\mbox{card}(A \bigcap B) = \mbox{floor}\left( \frac{2001}{3 \cdot 4} \right) = 166
-$$&lt;/div&gt;
-&lt;p&gt;Now subtract integers that have both a and c as multiples, or b and c as multiples:&lt;/p&gt;
-&lt;div class="math"&gt;$$
-\mbox{card}(A \bigcap C) = \mbox{floor}\left( \frac{2001}{3 \cdot 5} \right) = 133
-$$&lt;/div&gt;
-&lt;div class="math"&gt;$$
-\mbox{card}(B \bigcap C) = \mbox{floor}\left( \frac{2001}{4 \cdot 5} \right) = 100
-$$&lt;/div&gt;
-&lt;p&gt;And last but not least, those numbers with a, b, and c as factors were just removed twice, so we add them back in once:&lt;/p&gt;
-&lt;div class="math"&gt;$$
-\mbox{card}(A \bigcap B \bigcap C) = \mbox{floor}\left( \frac{2001}{3 \cdot 4 \cdot 5} \right) = 33
-$$&lt;/div&gt;
-&lt;p&gt;This gives a total number of multiples M below N with a or b as a factor, but not c:&lt;/p&gt;
-&lt;div class="math"&gt;$$
-M = \mbox{floor}\left( \frac{N}{a} \right) + \mbox{floor}\left( \frac{N}{b} \right) 
-- \mbox{floor}\left( \frac{N}{ab} \right)
-- \mbox{floor}\left( \frac{N}{ac} \right) - \mbox{floor}\left( \frac{N}{bc} \right) 
-+ \mbox{floor}\left( \frac{N}{abc} \right)
-$$&lt;/div&gt;
-&lt;p&gt;in our specific case,&lt;/p&gt;
-&lt;div class="math"&gt;$$
-\begin{align}
-M &amp;amp;=&amp;amp; 667 + 500 - 166 - 133 - 100 + 33 \\
-M &amp;amp;=&amp;amp; 801
-\end{align}
-$$&lt;/div&gt;
-&lt;script type="text/javascript"&gt;if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
-    var align = "center",
-        indent = "0em",
-        linebreak = "false";
-
-    if (false) {
-        align = (screen.width &lt; 768) ? "left" : align;
-        indent = (screen.width &lt; 768) ? "0em" : indent;
-        linebreak = (screen.width &lt; 768) ? 'true' : linebreak;
-    }
-
-    var mathjaxscript = document.createElement('script');
-    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
-    mathjaxscript.type = 'text/javascript';
-    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
-
-    var configscript = document.createElement('script');
-    configscript.type = 'text/x-mathjax-config';
-    configscript[(window.opera ? "innerHTML" : "text")] =
-        "MathJax.Hub.Config({" +
-        "    config: ['MMLorHTML.js']," +
-        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
-        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
-        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
-        "    displayAlign: '"+ align +"'," +
-        "    displayIndent: '"+ indent +"'," +
-        "    showMathMenu: true," +
-        "    messageStyle: 'normal'," +
-        "    tex2jax: { " +
-        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
-        "        displayMath: [ ['$$','$$'] ]," +
-        "        processEscapes: true," +
-        "        preview: 'TeX'," +
-        "    }, " +
-        "    'HTML-CSS': { " +
-        "        availableFonts: ['STIX', 'TeX']," +
-        "        preferredFont: 'STIX'," +
-        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
-        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
-        "    }, " +
-        "}); " +
-        "if ('default' !== 'default') {" +
-            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-        "}";
-
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
-}
-&lt;/script&gt;</content><category term="Mathematics"/><category term="computer science"/><category term="mathematics"/><category term="factors"/><category term="sequences"/><category term="euler"/><category term="project euler"/><category term="inclusion exclusion"/></entry></feed>
+&lt;/script&gt;</content><category term="Mathematics"/><category term="computer science"/><category term="mathematics"/><category term="project euler"/><category term="combinatorics"/><category term="generating functions"/></entry></feed>
