@@ -99,6 +99,503 @@
     <div class="col-md-12">
         <div class="headtext" style="text-align: center;">
             <h1><b>
+                Graphs for Bioinformatics, Part 2: Finding Eulerian Paths
+            </b></h1>
+        
+            <p class="lead">
+                Posted 
+                <time datetime="2019-05-07T16:00:00-07:00" pubdate>Tuesday 05/07/2019</time>
+                in 
+                <a href="https://charlesreid1.github.io/category/computational-biology.html">Computational Biology</a>
+                </p>
+            <p>
+            <span style="font-size: 14px">
+                <a href="https://charlesreid1.github.io/graphs-for-bioinformatics-part-2-finding-eulerian-paths.html">permalink</a>
+            </span>
+            </p>
+        </div>
+
+    </div>
+
+</div>
+</header>
+
+
+<div class="v50"></div>
+
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="entry-content"><div class="toc"><span class="toctitle">Table of Contents</span><ul>
+<li><a href="#the-context-de-bruijn-graphs">The Context: de Bruijn Graphs</a></li>
+<li><a href="#assembling-the-de-bruijn-graph">Assembling the de Bruijn Graph</a><ul>
+<li><a href="#directed-graph-representation-adjacency-list">Directed Graph Representation: Adjacency List</a></li>
+<li><a href="#a-quick-example">A Quick Example</a></li>
+<li><a href="#python-vs-go">Python vs Go</a></li>
+<li><a href="#directed-graph-class-python-implementation">Directed Graph Class: Python Implementation</a></li>
+</ul>
+</li>
+<li><a href="#checking-for-eulerian-paths-and-cycles">Checking for Eulerian Paths and Cycles</a></li>
+<li><a href="#algorithm-building-blocks">Algorithm Building Blocks</a><ul>
+<li><a href="#depth-first-search">Depth First Search</a></li>
+<li><a href="#kosarajus-algorithm-connected-components">Kosaraju's Algorithm: Connected Components</a></li>
+</ul>
+</li>
+<li><a href="#to-be-continued">To Be Continued...</a></li>
+</ul>
+</div>
+<h1 id="the-context-de-bruijn-graphs">The Context: de Bruijn Graphs</h1>
+<p>In <a href="https://charlesreid1.github.io/graphs-for-bioinformatics-part-1-de-bruijn-graphs-hamiltonian-paths-and-eulerian-paths.html">Part 1 of this post</a>
+we discussed a data structure called a de Bruijn graph and covered its application
+to genome assembly. To summarize, a de Bruijn graph is a type of graph that represents
+a set of k-mers as a set of directed edges on a graph, connecting the k-mer's (k-1)-mer prefix
+(the source vertex) to the k-mer's (k-1)-mer suffix (the destination vertex).</p>
+<p>As an example, if <span class="math">\(k = 5\)</span>, we can represent the k-mer "AAGCT" as an edge connecting the vertex
+<code>AAGC</code> to the vertex <code>AGCT</code>.</p>
+<p>The de Bruijn graph is used to solve a set of problems on <a href="https://rosalind.info">Rosalind.info</a>,
+a website with bioinformatics programming challenges, as part of working through the
+textbook <a href="http://bioinformaticsalgorithms.com/">Bioinformatics Algorithms: An Active Learning Approach</a>
+and its associated website (<a href="https://rosalind.info">Rosalind.info</a>).</p>
+<h1 id="assembling-the-de-bruijn-graph">Assembling the de Bruijn Graph</h1>
+<p>The problems from Rosalind.info that require the use of a de Bruijn graph come from
+Chapter 3. These problems generally give the user either a list of k-mers (to assemble
+into a de Bruijn graph, as in problem <a href="http://rosalind.info/problems/ba3e/">BA3E</a>) 
+or a long sequence of DNA (which can be turned into a list of
+k-mers and assembled into a de Bruijn graph, as in problem <a href="http://rosalind.info/problems/ba3d/">BA3D</a>).</p>
+<p>If we are starting with a long string of DNA, we can run through the entire string
+and extract k-mers using a sliding window. For a string of DNA of length <span class="math">\(d\)</span>, this procedure
+will create <span class="math">\(d - k + 1\)</span> k-mers.</p>
+<h2 id="directed-graph-representation-adjacency-list">Directed Graph Representation: Adjacency List</h2>
+<p>The de Bruijn graph is a directed graph. To represent this
+graph in memory, we utilize an adjacency list data structure.
+An adjacency list is a key-value lookup table (implemented using
+a hash map) wherein each <em>source vertex</em> in the graph is a key 
+in the lookup table, and the corresponding value is a list of
+all <em>destination vertices</em> (all vertices that have a directed
+edge starting from the source vertex and ending at that vertex).</p>
+<p>A Python dictionary can be used to implement the adjacency list
+hash table. The dictionary keys are the source vertices (or rather,
+their string labels), and the dictionary values are a list of 
+destination vertices (a list of their string labels).</p>
+<p>Thus, the graph <code>AA -&gt; BB -&gt; CC -&gt; DD</code> would be represented with
+the hash table:</p>
+<div class="highlight"><pre><span></span><code>adjacency_list[&#39;AA&#39;] = [&#39;BB&#39;]
+adjacency_list[&#39;BB&#39;] = [&#39;CC&#39;]
+adjacency_list[&#39;CC&#39;] = [&#39;DD&#39;]
+</code></pre></div>
+
+<p>(Notice from this example that the keys of the adjacency list
+gives a list of <em>source vertices only</em>, to get all vertices we
+need to look at the values of the adjacency list too.)</p>
+<h2 id="a-quick-example">A Quick Example</h2>
+<p>As a simple example, consider the de Bruijn graph formed from
+the DNA string <code>AAGATTCTCTAC</code> and <span class="math">\(k = 4\)</span>.</p>
+<p>This is first turned into a bag of <span class="math">\(d - k + 1 = 9\)</span> 
+4-mers (our edges):</p>
+<div class="highlight"><pre><span></span><code>Sequence:   AAGATTCTCTAC
+4-mers:     AAGA
+             AGAT
+              GATT
+               ATTC
+                TTCT
+                 TCTC
+                  CTCT
+                   TCTA
+                    CTAC
+</code></pre></div>
+
+<p>Next, we also create a bag of <span class="math">\(d - k + 1 = 10\)</span> 
+3-mers (vertices):</p>
+<div class="highlight"><pre><span></span><code>Sequence:   AAGATTCTCTAC
+3-mers:     AAG
+             AGA
+              GAT
+               ATT
+                TTC
+                 TCT
+                  CTC
+                   TCT
+                    CTA
+                     TAC
+</code></pre></div>
+
+<p>Now we can iterate over every 4-mer edge, find its
+prefix 3-mer and suffix 3-mer, and create a corresponding
+entry in the adjacency list hash table.</p>
+<p>The list of edges looks like this:</p>
+<div class="highlight"><pre><span></span><code>AAG -&gt; AGA
+AGA -&gt; GAT
+ATT -&gt; TTC
+CTA -&gt; TAC
+CTC -&gt; TCT
+GAT -&gt; ATT
+TCT -&gt; CTA,CTC
+TTC -&gt; TCT
+</code></pre></div>
+
+<p>The corresponding dictionary should look like this:</p>
+<div class="highlight"><pre><span></span><code>adjacency_list[&#39;AAG&#39;] = [&#39;AGA&#39;]
+adjacency_list[&#39;AGA&#39;] = [&#39;GAT&#39;]
+adjacency_list[&#39;ATT&#39;] = [&#39;TTC&#39;]
+adjacency_list[&#39;CTA&#39;] = [&#39;TAC&#39;]
+adjacency_list[&#39;CTC&#39;] = [&#39;TCT&#39;]
+adjacency_list[&#39;GAT&#39;] = [&#39;ATT&#39;]
+adjacency_list[&#39;TCT&#39;] = [&#39;CTA&#39;,&#39;CTC&#39;]
+adjacency_list[&#39;TTC&#39;] = [&#39;TCT&#39;]
+</code></pre></div>
+
+<h2 id="python-vs-go">Python vs Go</h2>
+<p>Now that we're ready to implement a directed graph object
+and populate it using the data given in the problem, we 
+have to make the difficult choice of what language we
+want to use to implement the directed graph.</p>
+<p>We have covered our use of the Go programming language 
+for Rosalind.info problems before (we have previously 
+covered recursion for Chapter 2 problems in 
+<a href="https://charlesreid1.github.io/recursive-backtracking-in-go-for-bioinformatics-applications-1-counting-variations.html">Part 1</a>,
+<a href="https://charlesreid1.github.io/recursive-backtracking-in-go-for-bioinformatics-applications-2-generating-variations.html">Part 2</a>,
+and <a href="https://charlesreid1.github.io/recursive-backtracking-in-go-for-bioinformatics-applications-3-go-implementation-of-backtracking.html">Part 3</a>
+of another post, and we also wrote <a href="https://charlesreid1.github.io/learning-bioinformatics-with-go-and-rosalind.html">this post</a>
+on our impression of Go and its usefulness in
+bioinformatics.</p>
+<p>We are also implementing all of the solutions to the
+Rosalind.info problems in our Go libarary, <a href="https://github.com/charlesreid1/go-rosalind">go-rosalind</a>
+(see <a href="https://godoc.org/github.com/charlesreid1/go-rosalind/rosalind">corresponding documentation on godoc.org</a>).</p>
+<p><strong>However,</strong> we have learned the hard way that Go requires
+a lot of boilerplate code (boilerplate code that is necessary,
+mind you, because all of that boilerplate will eventually
+morph into something problem-specific).</p>
+<p>This all means that Go is a very cumbersome language to use
+to get an algorithm prototype up and running.</p>
+<p>Python, on the other hand, is a very easy language for
+prototyping and has plenty of handy built-in functions
+and modules that make prototyping an algorithm far 
+easier and faster than doing it in Go.</p>
+<p>Our strategy, therefore, is to prototype our algorithm
+and corresponding graph object in Python, get the
+algorithm working and tested, then convert the code 
+to Go when we are finished.</p>
+<h2 id="directed-graph-class-python-implementation">Directed Graph Class: Python Implementation</h2>
+<p>Note that while we could simply use the dictionary object
+itself as the graph data structure, this is somewhat
+inelegant, and we would like instead to define a class
+to bundle related behavior and data together.</p>
+<p>We implement the directed graph by defining an <code>AdjacencyGraph</code>
+class. This is just a glorified wrapper around the ajacency
+list dictionary, with some extra methods.</p>
+<p>We start by defining the class (it inherits from <code>object</code> so
+it has no parent type):</p>
+<div class="highlight"><pre><span></span><code>class AdjacencyGraph(object):
+    &quot;&quot;&quot;Directed graph stored using an adjacency list&quot;&quot;&quot;
+    def __init__(self):
+        &quot;&quot;&quot;Constructor&quot;&quot;&quot;
+        self.adj = {}
+        self.dfs_started = False
+</code></pre></div>
+
+<p>The constructor just initializes an empty adjacency list dictionary.</p>
+<p>We also define two built-in methods for convenience:
+<code>__str__</code> for the string representation of the graph 
+(so we can pass the graph object to <code>print()</code>), and
+<code>__len__</code> for getting the number of (source) vertices 
+on the graph.</p>
+<div class="highlight"><pre><span></span><code>    def __str__(self):
+        &quot;&quot;&quot;String representation&quot;&quot;&quot;
+        s = []
+        for source in self.adj.keys():
+            sinks = self.adj[source]
+            for sink in sinks:
+                m = &quot;%s -&gt; %s\n&quot;%(source,sink)
+                s.append(m)
+        return &quot;&quot;.join(s)
+
+    def __len__(self):
+        &quot;&quot;&quot;Number of vertices on graph&quot;&quot;&quot;
+        s = set()
+        for source in self.adj.keys():
+            s.add(source)
+            for sink in self.adj[k]:
+                s.add(sink)
+        return len(s)
+</code></pre></div>
+
+<p>Next, we define some basic functionality useful for all graphs:</p>
+<ul>
+<li>Getting the in-degree and out-degree of a vertex</li>
+</ul>
+<div class="highlight"><pre><span></span><code>    def in_degree(self,u):
+        n = 0
+        for v in self.adj.keys():
+            sinks = self.adj[v]
+            if u in sinks:
+                n += 1
+        return n
+
+    def out_degree(self,u):
+        if u in self.adj.keys():
+            return len(self.adj[u])
+        else:
+            return 0
+</code></pre></div>
+
+<p>We also define a generator for creating vertices:</p>
+<div class="highlight"><pre><span></span><code>    def vertices(self):
+        vertices = set()
+        for k in self.adj.keys():
+            vertices.add(k)
+            for m in self.adj[k]:
+                vertices.add(m)
+        for v in vertices:
+            yield v
+
+    def n_vertices(self):
+        return len(self)
+
+    def n_edges(self):
+        n = 0
+        for source in self.adj.keys():
+            try:
+                n += len(self.adj[source])
+            except:
+                # in case value is None
+                pass
+        return n
+
+    def get_neighbors(self,u):
+        &quot;&quot;&quot;Get all neighbors of node u&quot;&quot;&quot;
+        # Note: neighbors are stored in
+        # sorted order
+        if u in self.adj.keys():
+            return self.adj[u]
+        else:
+            return []
+</code></pre></div>
+
+<p>Finally, we add a method <code>add_edge()</code> that allows us
+to create an edge from vertex u to vertex v (and add
+the vertices to the graph if either do not yet exist
+on the graph).</p>
+<p>For convenience, we maintain the adjacency list values
+(the list of destination vertices) in lexicographic
+order.</p>
+<div class="highlight"><pre><span></span><code>    def add_edge(self, u, v):
+        &quot;&quot;&quot;Add an edge from u to v&quot;&quot;&quot;
+        # For each source vertex:
+        if u in self.adj.keys():
+
+            # Get existing sink list
+            t = self.adj[u]
+
+            # Append to it
+            t.append(v)
+
+            # Keep list of sinks sorted
+            # (lexicographic string sorting)
+            t.sort()
+
+            # Create the new edge 
+            # from source to sink
+            self.adj[u] = t
+
+        else:
+            # Initialize the list of sinks (v)
+            # for the given source (u)
+            self.adj[u] = [v]
+</code></pre></div>
+
+<p>Now, to assemble the de Bruijn graph, we can iterate
+over every k-mer edge, form the prefix and suffix vertices,
+and call the <code>add_edge()</code> function on the graph.</p>
+<h1 id="checking-for-eulerian-paths-and-cycles">Checking for Eulerian Paths and Cycles</h1>
+<p>To recap Eulerian paths versus Eulerian cycles (discussed in
+<a href="https://charlesreid1.github.io/graphs-for-bioinformatics-part-1-de-bruijn-graphs-hamiltonian-paths-and-eulerian-paths.html">Part 1 of this post</a>:</p>
+<ul>
+<li>An Eulerian path is a path that visits every edge of a given graph exactly once.</li>
+<li>An Eulerian cycle is an Eulerian path that begins and ends at the ''same vertex''.</li>
+</ul>
+<p>According to Steven Skienna's <u>Algorithm Design Handbook</u>,
+there are two conditions that must be met for an Eulerian path or
+cycle to exist. These conditions are different for undirected graphs
+versus directed graphs.</p>
+<p><strong>Undirected graphs:</strong> </p>
+<ul>
+<li>
+<p>An undirected graph contains an Euler <strong>cycle</strong> iff
+  (1) it is connected, and (2) each vertex is of even
+  degree.</p>
+</li>
+<li>
+<p>An undirected graph contains an Euler <strong>path</strong> iff (1)
+  it is connected, and all but two vertices are of even
+  degree. These two vertices will be the start and end
+  vertices for the Eulerian path.</p>
+</li>
+</ul>
+<p><strong>Directed graphs:</strong></p>
+<ul>
+<li>
+<p>A directed graph contains an Euler cycle iff (1) it is
+  strongly-connected, and (2) each vertex has the same
+  in-degree as out-degree</p>
+</li>
+<li>
+<p>A directed graph contains an Euler path iff (1) it is
+  connected, and (2) all vertices except two (x,y) have
+  the same in-degree as out-degree, and (x,y) are
+  vertices with in-degree one less than and one more
+  than out-degree</p>
+</li>
+</ul>
+<h1 id="algorithm-building-blocks">Algorithm Building Blocks</h1>
+<p>Algorithm to find Eulerian paths/cycles consists of several steps using several algorithms.</p>
+<p>Undirected graphs are the simpler case; directed graphs are more complicated.</p>
+<h2 id="depth-first-search">Depth First Search</h2>
+<p>To perform a DFS on a directed graph, implement two functions:</p>
+<ol>
+<li>
+<p>Write a DFS function that takes a graph as an input argument and that visits each node of the
+   graph in a depth-first search.</p>
+</li>
+<li>
+<p>Write a visitation function that takes a node as an input argument and that performs some action
+   on the node. This visitation function is called by the DFS function on each node that it visits.</p>
+</li>
+</ol>
+<h2 id="kosarajus-algorithm-connected-components">Kosaraju's Algorithm: Connected Components</h2>
+<p>On an undirected graph, can use Fleury's Algorithm
+to follow edges (classify edges as bridge or non-bridge,
+then leave bridges for last).</p>
+<p>On a directed graph, we have twice the amount of work:
+we are not just checking that all vertices are reachable
+from a given vertex, we are also checking that all vertices
+can also reach that vertex.</p>
+<h1 id="to-be-continued">To Be Continued...</h1>
+<p>In the next part of this post, we will start with the slightly simpler case of finding an Euler cycle
+(which has no start or end vertices). Then we will show how finding the Euler path is actually a special
+case of finding the Euler cycle.</p>
+<p>First, we will use <a href="https://charlesreid1.com/wiki/Graphs/Euler_Circuit#Directed_Graphs:_Hierholzer.27s_Algorithm">Hierholzer's
+Algorithm</a>
+to find Euler cycles (this is the simpler case). Order does not matter because it is a cycle;
+Hierholzer's algorithm is used to find the Euler cycle.</p>
+<p>Next, we will modify the above algorithm to find Euler paths. This requires keeping track of
+the start and end candidate nodes. We verify only one each; we complete the cycle by adding an edge.
+Once we find the cycle, we remove the edge. Finally, we rearrange the cycle to have the correct
+start and end nodes.</p>
+<p>Stay tuned for Part 3...</p>
+<script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
+    var align = "center",
+        indent = "0em",
+        linebreak = "false";
+
+    if (false) {
+        align = (screen.width < 768) ? "left" : align;
+        indent = (screen.width < 768) ? "0em" : indent;
+        linebreak = (screen.width < 768) ? 'true' : linebreak;
+    }
+
+    var mathjaxscript = document.createElement('script');
+    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
+    mathjaxscript.type = 'text/javascript';
+    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
+
+    var configscript = document.createElement('script');
+    configscript.type = 'text/x-mathjax-config';
+    configscript[(window.opera ? "innerHTML" : "text")] =
+        "MathJax.Hub.Config({" +
+        "    config: ['MMLorHTML.js']," +
+        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
+        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
+        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
+        "    displayAlign: '"+ align +"'," +
+        "    displayIndent: '"+ indent +"'," +
+        "    showMathMenu: true," +
+        "    messageStyle: 'normal'," +
+        "    tex2jax: { " +
+        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
+        "        displayMath: [ ['$$','$$'] ]," +
+        "        processEscapes: true," +
+        "        preview: 'TeX'," +
+        "    }, " +
+        "    'HTML-CSS': { " +
+        "        availableFonts: ['STIX', 'TeX']," +
+        "        preferredFont: 'STIX'," +
+        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
+        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
+        "    }, " +
+        "}); " +
+        "if ('default' !== 'default') {" +
+            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
+                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
+                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
+                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
+                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
+                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
+            "});" +
+            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
+                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
+                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
+                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
+                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
+                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
+            "});" +
+        "}";
+
+    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
+    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
+}
+</script></div>
+
+    </div>
+</div>
+
+<div class="v20"></div>
+
+<div class="row">
+    <div class="col-md-12" style="text-align: left;">
+
+        <div class="tags">
+            <p>Tags:&nbsp;&nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/go.html">go</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/golang.html">golang</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/rosalind.html">rosalind</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/computational-biology.html">computational biology</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/bioinformatics.html">bioinformatics</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/euler.html">euler</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/recursion.html">recursion</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/backtracking.html">backtracking</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/graphs.html">graphs</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/algorithms.html">algorithms</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/hamiltonian.html">hamiltonian</a>
+                    &nbsp;&nbsp;
+                    <a href="https://charlesreid1.github.io/tag/eulerian.html">eulerian</a>
+                    &nbsp;&nbsp;
+        </div>
+
+    </div>
+</div>
+
+
+<div class="v200"></div>
+  	            	</article>
+  	            	<article>
+<header>
+<div class="row">
+
+
+    <div class="col-md-12">
+        <div class="headtext" style="text-align: center;">
+            <h1><b>
                 Graphs for Bioinformatics, Part 1: de Bruijn Graphs, Hamiltonian Paths, and Eulerian Paths
             </b></h1>
         
@@ -565,471 +1062,6 @@ out and get you feeling right as rain.</p>
 
 <div class="v200"></div>
   	            	</article>
-  	            	<article>
-<header>
-<div class="row">
-
-
-    <div class="col-md-12">
-        <div class="headtext" style="text-align: center;">
-            <h1><b>
-                The Josephus Problem: Part 5: Solving the General Case
-            </b></h1>
-        
-            <p class="lead">
-                Posted 
-                <time datetime="2019-03-24T14:00:00-07:00" pubdate>Sunday 03/24/2019</time>
-                in 
-                <a href="https://charlesreid1.github.io/category/computer-science.html">Computer Science</a>
-                </p>
-            <p>
-            <span style="font-size: 14px">
-                <a href="https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html">permalink</a>
-            </span>
-            </p>
-        </div>
-
-    </div>
-
-</div>
-</header>
-
-
-<div class="v50"></div>
-
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="entry-content"><p>This is Part 5 of an N-part series.</p>
-<ul>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">The Josephus Problem: Part 1: The Problem</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">The Josephus Problem: Part 2: Two Examples</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">The Josephus Problem: Part 3: Solving the Double Step Case</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">The Josephus Problem: Part 4: Solving the Double Step Case with Algorithm S</a></li>
-<li><a href="https://charlesreid1.github.io/the-josephus-problem-part-5-solving-the-general-case.html">The Josephus Problem: Part 5: Solving the General Case</a></li>
-</ul>
-<div class="toc"><span class="toctitle">Table of Contents</span><ul>
-<li><a href="#solving-the-general-case">Solving the General Case</a></li>
-<li><a href="#simulation">Simulation</a></li>
-<li><a href="#recurrence-on-circle-size">Recurrence on Circle Size</a></li>
-<li><a href="#algorithm-s-for-any-step-size">Algorithm S for Any Step Size</a><ul>
-<li><a href="#the-algorithm">The Algorithm</a></li>
-<li><a href="#labeling-the-circle-for-n-8-m-4">Labeling the Circle for n = 8, m = 4</a></li>
-<li><a href="#the-backward-step">The Backward Step</a></li>
-<li><a href="#checking-part-1s-diagram">Checking Part 1's Diagram</a></li>
-<li><a href="#length-of-the-backward-chain">Length of the Backward Chain</a></li>
-</ul>
-</li>
-<li><a href="#knuths-exercise-n-24-m-11">Knuth's Exercise: n = 24, m = 11</a></li>
-<li><a href="#general-case-summary">General Case Summary</a></li>
-</ul>
-</div>
-<h2 id="solving-the-general-case">Solving the General Case</h2>
-<p>In <a href="https://charlesreid1.github.io/the-josephus-problem-part-3-solving-the-double-step-case.html">Part 3</a>
-and <a href="https://charlesreid1.github.io/the-josephus-problem-part-4-solving-the-double-step-case-with-algorithm-s.html">Part 4</a>
-we solved the Josephus problem for a step size of <span class="math">\(m = 2\)</span>.
-Both solutions leaned on the number 2: Algorithm D doubles numbers
-modulo <span class="math">\(2n + 1\)</span>, and the backward step in Algorithm S doubles a label
-and subtracts <span class="math">\(2n + 1\)</span>. For a general step size <span class="math">\(m\)</span>, there is no
-doubling to lean on.</p>
-<p>In this blog post we cover three ways to solve the general case:</p>
-<ul>
-<li>Simulation, which walks around the circle and computes the
-  full removal order</li>
-<li>A recurrence on the circle size, which finds the last item
-  removed with <span class="math">\(n\)</span> lines of arithmetic</li>
-<li>Algorithm S for any step size, which finds the <span class="math">\(k^{th}\)</span> item
-  removed without walking around the circle</li>
-</ul>
-<p>Our running example is the case Knuth gives in his problem statement,
-<span class="math">\(n = 8, m = 4\)</span>, whose solution is <span class="math">\(54613872\)</span> (see
-<a href="https://charlesreid1.github.io/the-josephus-problem-part-2-two-examples.html">Part 2</a>
-for the step-by-step diagrams). At the end we answer the question
-Knuth asks in the exercise, the order of execution for <span class="math">\(n = 24, m = 11\)</span>.</p>
-<table>
-<tr>
-<td>
-<b>Circle index:</b><br />
-<img alt="josephus circle n = 8 m = 4 indexed by circle location"
-src="images/josephus_8_4_circleix.png" width="350px" />
-</td>
-<td>
-<b>Removal index:</b><br />
-<img alt="josephus circle n = 8 m = 4 indexed by removal order"
-src="images/josephus_8_4_removalix.png" width="350px" />
-</td>
-</tr>
-</table>
-
-<h2 id="simulation">Simulation</h2>
-<p>The most direct method is the walk we carried out by hand in Part 2:
-walk around the circle, count off <span class="math">\(m\)</span> items, remove the <span class="math">\(m^{th}\)</span> item,
-and repeat until the circle is empty.</p>
-<p>In <a href="https://charlesreid1.github.io/the-josephus-problem-part-1-the-problem.html">Part 1</a>
-we used a circular linked list to model the circle. The Python version
-below uses a plain Python list, and jumps from one removal to the next
-with modular arithmetic:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span> <span class="nf">josephus</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">):</span>
-    <span class="n">circle</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
-    <span class="n">order</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span>
-    <span class="k">while</span> <span class="n">circle</span><span class="p">:</span>
-        <span class="n">i</span> <span class="o">=</span> <span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="n">m</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="nb">len</span><span class="p">(</span><span class="n">circle</span><span class="p">)</span>
-        <span class="n">order</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">circle</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">i</span><span class="p">))</span>
-    <span class="k">return</span> <span class="n">order</span>
-</code></pre></div>
-
-<p>After each <code>pop</code>, the item after the removed item slides into index <code>i</code>,
-so the next count starts from index <code>i</code>. Running <code>josephus(8, 4)</code> gives</p>
-<div class="highlight"><pre><span></span><code>[4, 8, 5, 2, 1, 3, 7, 6]
-</code></pre></div>
-
-<p>which is the list of items in the order they are removed: item 4 goes
-first, item 8 goes second, and item 6 goes last. Inverting this list
-(item 1 sits at position 5 of the list, item 2 sits at position 4,
-and so on) gives Knuth's answer, <span class="math">\(54613872\)</span>.</p>
-<p>The simulation computes the entire removal order. With a linked list,
-each removal walks <span class="math">\(m - 1\)</span> nodes, so simulating the whole circle takes
-about <span class="math">\(n(m - 1)\)</span> steps. That cost is fine for a computer and 8 sushi
-plates, and a lot less fine for a person and 5 million sushi plates.</p>
-<h2 id="recurrence-on-circle-size">Recurrence on Circle Size</h2>
-<p>If we only want to know which item goes last, we can skip the circle
-and work with the circle size instead.</p>
-<p>Write <span class="math">\(J(c)\)</span> for the circle position of the last item removed from
-a circle of <span class="math">\(c\)</span> items with step size <span class="math">\(m\)</span>. A circle of 1 item is easy:</p>
-<div class="math">$$
-J(1) = 1
-$$</div>
-<p>Now take a circle of <span class="math">\(c\)</span> items. The first removal takes out the item
-at position <span class="math">\(m\)</span> (wrapping around the circle if <span class="math">\(m &gt; c\)</span>), and counting
-starts again at the item right after the removed item. Renumber the
-<span class="math">\(c - 1\)</span> items left in the circle, starting from that item as item 1.
-The renumbered circle is a Josephus circle of size <span class="math">\(c - 1\)</span> with the
-same step size, so its last item removed is renumbered item <span class="math">\(J(c - 1)\)</span>.</p>
-<p>Renumbered item <span class="math">\(r\)</span> sits <span class="math">\(r\)</span> places past the removed item, which puts
-it at old position <span class="math">\(((r + m - 1) \mod c) + 1\)</span>. Plugging in
-<span class="math">\(r = J(c - 1)\)</span>:</p>
-<div class="math">$$
-J(c) = \left( \left( J(c - 1) + m - 1 \right) \mod c \right) + 1
-$$</div>
-<p>Here is the recurrence carried out for <span class="math">\(n = 8, m = 4\)</span>:</p>
-<div class="highlight"><pre><span></span><code> c  | J(c-1) + 3 | mod c | J(c)
-----|------------|-------|------
- 1  |     -      |   -   |   1
- 2  |     4      |   0   |   1
- 3  |     4      |   1   |   2
- 4  |     5      |   1   |   2
- 5  |     5      |   0   |   1
- 6  |     4      |   4   |   5
- 7  |     8      |   1   |   2
- 8  |     5      |   5   |   6
-</code></pre></div>
-
-<p>Item 6 is removed last, and Knuth's answer <span class="math">\(54613872\)</span> agrees: the sixth
-digit is 8.</p>
-<p>In Python:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span> <span class="nf">last_item</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">):</span>
-    <span class="n">j</span> <span class="o">=</span> <span class="mi">1</span>
-    <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
-        <span class="n">j</span> <span class="o">=</span> <span class="p">(</span><span class="n">j</span> <span class="o">+</span> <span class="n">m</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="n">c</span> <span class="o">+</span> <span class="mi">1</span>
-    <span class="k">return</span> <span class="n">j</span>
-</code></pre></div>
-
-<p>The recurrence takes <span class="math">\(n - 1\)</span> steps of arithmetic and never builds a
-circle. The recurrence only answers one question: which item goes
-last.</p>
-<p><br />
-<br /></p>
-<hr>
-<p><br />
-<br /></p>
-<h2 id="algorithm-s-for-any-step-size">Algorithm S for Any Step Size</h2>
-<p>At the end of Part 4 we noted that Algorithm S extends to any step
-size <span class="math">\(m\)</span>.</p>
-<h3 id="the-algorithm">The Algorithm</h3>
-<p>Start with the <span class="math">\(n\)</span> items in the circle labeled <span class="math">\(1 \dots n\)</span> by circle
-position. Walk around the circle starting at item 1, and at each item:</p>
-<ol>
-<li>
-<p>If the item's label is a multiple of <span class="math">\(m\)</span>, say <span class="math">\(mk\)</span>, remove the item.
-   It is the <span class="math">\(k^{th}\)</span> item removed.</p>
-</li>
-<li>
-<p>Otherwise, skip the item and give it the next unused label,
-   starting from <span class="math">\(n + 1\)</span>.</p>
-</li>
-<li>
-<p>Move to the next item still in the circle, and repeat until the
-   circle is empty.</p>
-</li>
-</ol>
-<p>Fact 4 from Part 4 (the labels are visited in increasing order) never
-used the step size, so it holds for any <span class="math">\(m\)</span>. The walk visits labels
-1, 2, 3, and up, skipping <span class="math">\(m - 1\)</span> labels and removing the next label.
-Each of the <span class="math">\(n\)</span> removals comes after <span class="math">\(m - 1\)</span> skips, so the skips hand
-out <span class="math">\(n(m - 1)\)</span> new labels, and the labels run from 1 to <span class="math">\(mn\)</span>.</p>
-<h3 id="labeling-the-circle-for-n-8-m-4">Labeling the Circle for n = 8, m = 4</h3>
-<p>The first pass around the circle visits labels 1 through 8:</p>
-<div class="highlight"><pre><span></span><code> label | item | action
--------|------|------------------------
-   1   |   1  | skip, relabel as 9
-   2   |   2  | skip, relabel as 10
-   3   |   3  | skip, relabel as 11
-   4   |   4  | remove (1st)
-   5   |   5  | skip, relabel as 12
-   6   |   6  | skip, relabel as 13
-   7   |   7  | skip, relabel as 14
-   8   |   8  | remove (2nd)
-</code></pre></div>
-
-<p>The walk continues through label 32 <span class="math">\(= mn\)</span>. Collecting the labels
-for each item:</p>
-<div class="highlight"><pre><span></span><code> item | labels                                 | removed
-------|----------------------------------------|---------
-   1  | 1, 9, 15, 20                           |   5th
-   2  | 2, 10, 16                              |   4th
-   3  | 3, 11, 17, 21, 24                      |   6th
-   4  | 4                                      |   1st
-   5  | 5, 12                                  |   3rd
-   6  | 6, 13, 18, 22, 25, 27, 29, 30, 31, 32  |   8th
-   7  | 7, 14, 19, 23, 26, 28                  |   7th
-   8  | 8                                      |   2nd
-</code></pre></div>
-
-<p>The removal index of each item is its last label divided by 4. Reading
-down the last column gives <span class="math">\(54613872\)</span>, Knuth's answer again.</p>
-<p>Item 6 collects ten labels on its way to being removed last. Near the
-end, items 6 and 7 are the only items left, and item 6 gets skipped
-three times in a row once item 7 is gone.</p>
-<h3 id="the-backward-step">The Backward Step</h3>
-<p>In Part 4, Fact 7 told us which label an item held before its current
-label. The same idea works for any <span class="math">\(m\)</span>, with a little more bookkeeping.</p>
-<p>The labels come in blocks of <span class="math">\(m\)</span>: <span class="math">\(m - 1\)</span> skips followed by one
-removal. Label <span class="math">\(L &gt; n\)</span> was handed out by skip number <span class="math">\(s = L - n\)</span>.
-The <span class="math">\(s^{th}\)</span> skip falls in block number
-<span class="math">\(\left\lfloor (s - 1)/(m - 1) \right\rfloor + 1\)</span>, and each earlier
-block holds one removal label, so the <span class="math">\(s^{th}\)</span> skip happens at label</p>
-<div class="math">$$
-s + \left\lfloor{ \frac{s - 1}{m - 1} }\right\rfloor
-$$</div>
-<p>That label is the label the same item held before label <span class="math">\(L\)</span>.
-For <span class="math">\(m = 2\)</span> this formula reduces to <span class="math">\(2s - 1\)</span>, the backward step
-from Part 4.</p>
-<p>To find the item removed <span class="math">\(k^{th}\)</span>, start at label <span class="math">\(mk\)</span> and apply
-the backward step until the label is <span class="math">\(n\)</span> or smaller. For <span class="math">\(n = 8, m = 4\)</span>,
-Knuth tells us the first man is fifth to go. Starting from label
-<span class="math">\(4 \times 5 = 20\)</span>:</p>
-<ul>
-<li><span class="math">\(L = 20\)</span>: <span class="math">\(s = 12\)</span>, and <span class="math">\(12 + \lfloor 11/3 \rfloor = 15\)</span></li>
-<li><span class="math">\(L = 15\)</span>: <span class="math">\(s = 7\)</span>, and <span class="math">\(7 + \lfloor 6/3 \rfloor = 9\)</span></li>
-<li><span class="math">\(L = 9\)</span>: <span class="math">\(s = 1\)</span>, and <span class="math">\(1 + \lfloor 0/3 \rfloor = 1\)</span></li>
-</ul>
-<p>The chain <span class="math">\(20 \rightarrow 15 \rightarrow 9 \rightarrow 1\)</span> lands on
-item 1, and the labels match item 1's row of the table in reverse.</p>
-<p>In Python:</p>
-<div class="highlight"><pre><span></span><code><span class="k">def</span> <span class="nf">removed_kth</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="n">k</span><span class="p">):</span>
-    <span class="c1"># circle position of the k-th item removed, for m &gt;= 2</span>
-    <span class="n">L</span> <span class="o">=</span> <span class="n">m</span> <span class="o">*</span> <span class="n">k</span>
-    <span class="k">while</span> <span class="n">L</span> <span class="o">&gt;</span> <span class="n">n</span><span class="p">:</span>
-        <span class="n">s</span> <span class="o">=</span> <span class="n">L</span> <span class="o">-</span> <span class="n">n</span>
-        <span class="n">L</span> <span class="o">=</span> <span class="n">s</span> <span class="o">+</span> <span class="p">(</span><span class="n">s</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="p">(</span><span class="n">m</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">L</span>
-</code></pre></div>
-
-<h3 id="checking-part-1s-diagram">Checking Part 1's Diagram</h3>
-<p>The TikZ code in Part 1 drew the Josephus permutation for <span class="math">\(n = 11, m = 4\)</span>:</p>
-<p><img alt="josephus circle diagram for n = 11 m = 4 with directed edges"
-src="images/poly_directed_circ.png" width="350px" /></p>
-<div class="math">$$
-\left( 1 \, 3 \, 7 \, 6 \, 4 \right)
-\left( 2 \, 8 \right)
-\left( 5 \, 9 \, 11 \right)
-\left( 10 \right)
-$$</div>
-<p>The cycle <span class="math">\((5 \, 9 \, 11)\)</span> includes <span class="math">\(9 \rightarrow 11\)</span>, so item 9
-should be removed last. The backward chain from label <span class="math">\(4 \times 11 = 44\)</span>:</p>
-<div class="math">$$
-44 \rightarrow 43 \rightarrow 42 \rightarrow 41 \rightarrow 39
-\rightarrow 37 \rightarrow 34 \rightarrow 30 \rightarrow 25
-\rightarrow 18 \rightarrow 9
-$$</div>
-<p>lands on item 9.</p>
-<h3 id="length-of-the-backward-chain">Length of the Backward Chain</h3>
-<p>In Part 4, each backward step doubled the gap between a label and
-<span class="math">\(2n + 1\)</span>. For a general step size, measure the gap from the top label,
-<span class="math">\(g = mn - L\)</span>. Dropping the floor in the backward step gives
-<span class="math">\(L' \leq (ms - 1)/(m - 1)\)</span>, and with <span class="math">\(s = L - n\)</span>,</p>
-<div class="math">$$
-g' = mn - L' \geq \frac{m g + 1}{m - 1}
-$$</div>
-<p>Each backward step multiplies the gap by at least <span class="math">\(m/(m - 1)\)</span>.
-The chain for the last item starts at a gap of 0, reaches a gap of
-at least 1 after one step, and stops once the gap reaches <span class="math">\((m - 1)n\)</span>,
-so the chain takes at most</p>
-<div class="math">$$
-1 + \log_{m/(m-1)} \left( (m - 1) n \right)
-$$</div>
-<p>steps. For a fixed step size, the chain length grows with the
-logarithm of <span class="math">\(n\)</span>, while the cost of the simulation grows with <span class="math">\(n\)</span> itself.
-With 5 million sushi plates, the chain for the last plate takes
-39 steps when <span class="math">\(m = 3\)</span> and 167 steps when <span class="math">\(m = 11\)</span>.</p>
-<p>For small circles with long steps, the chain can take more steps
-than the recurrence. For <span class="math">\(n = 24, m = 11\)</span>, the chain for the last
-item takes 39 steps, and the recurrence takes 23 steps. Algorithm S
-pays off when <span class="math">\(n\)</span> is large compared with <span class="math">\(m\)</span>.</p>
-<p><br />
-<br /></p>
-<hr>
-<p><br />
-<br /></p>
-<h2 id="knuths-exercise-n-24-m-11">Knuth's Exercise: n = 24, m = 11</h2>
-<p>Back in Part 1 we quoted Knuth's exercise:</p>
-<blockquote>
-<p>Write a program which prints out the order of execution when
-<span class="math">\(n = 24, m = 11\)</span>.</p>
-</blockquote>
-<p>Running <code>josephus(24, 11)</code> gives the items in the order they are
-removed:</p>
-<div class="highlight"><pre><span></span><code>11, 22,  9, 21, 10, 24, 14,  4,
-19, 13,  6,  2, 23, 20,  1,  5,
-12, 18, 16, 17,  8,  3,  7, 15
-</code></pre></div>
-
-<p>In the format Knuth uses for <span class="math">\(n = 8, m = 4\)</span> (for each man in the
-circle, his place in the execution order), the answer is</p>
-<div class="highlight"><pre><span></span><code>15, 12, 22,  8, 16, 11, 23, 21,
- 3,  5,  1, 17, 10,  7, 24, 19,
-20, 18,  9, 14,  4,  2, 13,  6
-</code></pre></div>
-
-<p>The first man is fifteenth to go, the second man is twelfth to go,
-and so on. Written in cycle form:</p>
-<div class="math">$$
-\left( 1 \, 15 \, 24 \, 6 \, 11 \right)
-\left( 2 \, 12 \, 17 \, 20 \, 14 \, 7 \, 23 \, 13 \, 10 \, 5 \, 16 \, 19 \, 9 \, 3 \, 22 \right)
-\left( 4 \, 8 \, 21 \right)
-\left( 18 \right)
-$$</div>
-<p>The cycle <span class="math">\((18)\)</span> means man 18 is executed eighteenth.
-All three methods agree on the last man: the simulation ends with 15,
-<code>last_item(24, 11)</code> returns 15, and <code>removed_kth(24, 11, 24)</code> returns 15.</p>
-<h2 id="general-case-summary">General Case Summary</h2>
-<p>The three methods answer different questions at different costs:</p>
-<ol>
-<li>
-<p><strong>Simulation:</strong> walk the circle and remove every <span class="math">\(m^{th}\)</span> item.
-   Gives the full removal order in about <span class="math">\(n(m - 1)\)</span> steps.</p>
-</li>
-<li>
-<p><strong>Recurrence on circle size:</strong> start from <span class="math">\(J(1) = 1\)</span> and apply
-   <span class="math">\(J(c) = ((J(c - 1) + m - 1) \mod c) + 1\)</span> up to <span class="math">\(c = n\)</span>.
-   Gives the last item removed in <span class="math">\(n - 1\)</span> steps.</p>
-</li>
-<li>
-<p><strong>Algorithm S:</strong> start at label <span class="math">\(mk\)</span> and apply the backward step
-   <span class="math">\(s + \lfloor (s - 1)/(m - 1) \rfloor\)</span>, with <span class="math">\(s = L - n\)</span>, until the
-   label is <span class="math">\(n\)</span> or smaller. Gives the <span class="math">\(k^{th}\)</span> item removed in a number
-   of steps that grows with the logarithm of <span class="math">\(n\)</span>.</p>
-</li>
-</ol>
-<p>So if you find yourself in Knuth's circle of 24 men with every
-eleventh man executed, ask for position 15. You will be the last man
-left in the circle, with 23 executions' worth of time to talk your
-way out.</p>
-<script type="text/javascript">if (!document.getElementById('mathjaxscript_pelican_#%@#$@#')) {
-    var align = "center",
-        indent = "0em",
-        linebreak = "false";
-
-    if (false) {
-        align = (screen.width < 768) ? "left" : align;
-        indent = (screen.width < 768) ? "0em" : indent;
-        linebreak = (screen.width < 768) ? 'true' : linebreak;
-    }
-
-    var mathjaxscript = document.createElement('script');
-    mathjaxscript.id = 'mathjaxscript_pelican_#%@#$@#';
-    mathjaxscript.type = 'text/javascript';
-    mathjaxscript.src = 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.3/latest.js?config=TeX-AMS-MML_HTMLorMML';
-
-    var configscript = document.createElement('script');
-    configscript.type = 'text/x-mathjax-config';
-    configscript[(window.opera ? "innerHTML" : "text")] =
-        "MathJax.Hub.Config({" +
-        "    config: ['MMLorHTML.js']," +
-        "    TeX: { extensions: ['AMSmath.js','AMSsymbols.js','noErrors.js','noUndefined.js'], equationNumbers: { autoNumber: 'none' } }," +
-        "    jax: ['input/TeX','input/MathML','output/HTML-CSS']," +
-        "    extensions: ['tex2jax.js','mml2jax.js','MathMenu.js','MathZoom.js']," +
-        "    displayAlign: '"+ align +"'," +
-        "    displayIndent: '"+ indent +"'," +
-        "    showMathMenu: true," +
-        "    messageStyle: 'normal'," +
-        "    tex2jax: { " +
-        "        inlineMath: [ ['\\\\(','\\\\)'] ], " +
-        "        displayMath: [ ['$$','$$'] ]," +
-        "        processEscapes: true," +
-        "        preview: 'TeX'," +
-        "    }, " +
-        "    'HTML-CSS': { " +
-        "        availableFonts: ['STIX', 'TeX']," +
-        "        preferredFont: 'STIX'," +
-        "        styles: { '.MathJax_Display, .MathJax .mo, .MathJax .mi, .MathJax .mn': {color: 'inherit ! important'} }," +
-        "        linebreaks: { automatic: "+ linebreak +", width: '90% container' }," +
-        "    }, " +
-        "}); " +
-        "if ('default' !== 'default') {" +
-            "MathJax.Hub.Register.StartupHook('HTML-CSS Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax['HTML-CSS'].FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-            "MathJax.Hub.Register.StartupHook('SVG Jax Ready',function () {" +
-                "var VARIANT = MathJax.OutputJax.SVG.FONTDATA.VARIANT;" +
-                "VARIANT['normal'].fonts.unshift('MathJax_default');" +
-                "VARIANT['bold'].fonts.unshift('MathJax_default-bold');" +
-                "VARIANT['italic'].fonts.unshift('MathJax_default-italic');" +
-                "VARIANT['-tex-mathit'].fonts.unshift('MathJax_default-italic');" +
-            "});" +
-        "}";
-
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(configscript);
-    (document.body || document.getElementsByTagName('head')[0]).appendChild(mathjaxscript);
-}
-</script></div>
-
-    </div>
-</div>
-
-<div class="v20"></div>
-
-<div class="row">
-    <div class="col-md-12" style="text-align: left;">
-
-        <div class="tags">
-            <p>Tags:&nbsp;&nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/graphs.html">graphs</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/puzzles.html">puzzles</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/algorithms.html">algorithms</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/josephus.html">josephus</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/latex.html">latex</a>
-                    &nbsp;&nbsp;
-                    <a href="https://charlesreid1.github.io/tag/combinatorics.html">combinatorics</a>
-                    &nbsp;&nbsp;
-        </div>
-
-    </div>
-</div>
-
-
-<div class="v200"></div>
-  	            	</article>
 
 <div class="row">
     <div class="col-md-4 col-centered" style="text-align: center;">
@@ -1065,6 +1097,9 @@ way out.</p>
 
             <h2>December 2026</h2>
 
+            <p class="archive">
+            <a href="https://charlesreid1.github.io/advent-of-code-2026-summary.html">Advent of Code 2026: Summary</a>
+            </p>
             <p class="archive">
             <a href="https://charlesreid1.github.io/ghost-cluster-a-slurm-on-aws-simulator.html">Ghost Cluster: A Slurm-on-AWS Simulator</a>
             </p>
